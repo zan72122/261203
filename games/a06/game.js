@@ -35,13 +35,19 @@
     if (!(pig.state === 'tunnel' && pig.tunnelPhase === 1)) {
       var a = T.local(pig.pos[0], pig.pos[2]), b = T.local(tx, tz), hu = T.len / 2 + 0.055 * k, hv = T.hw + 0.075 * k;
       if (segRect(a, b, hu, hv)) {
-        var best = null, bd = 1e9, cu = hu + 0.06, cv = hv + 0.06, cs = [[cu, cv], [cu, -cv], [-cu, cv], [-cu, -cv]];
-        for (i = 0; i < 4; i++) {
-          var c = cs[i];
-          if (segRect(a, c, hu * 0.97, hv * 0.97)) continue;
-          var d = Math.hypot(c[0] - a[0], c[1] - a[1]) + Math.hypot(b[0] - c[0], b[1] - c[1]);
-          if (d < bd) { bd = d; best = c; }
+        // shortest way round its corners — never by a corner outside the pen
+        // (the gap behind the tunnel is closed off by the back wall, so that side is a dead end)
+        var cu = hu + 0.06, cv = hv + 0.06, N = [a, [cu, cv], [cu, -cv], [-cu, cv], [-cu, -cv], b], ok = [true], db = [1e9, 1e9, 1e9, 1e9, 1e9, 0], nx = [], j, r;
+        for (i = 1; i < 5; i++) { var cw = T.world(N[i][0], N[i][1]); ok[i] = cw[1] > -0.775 && cw[1] < 0.11 && Math.abs(cw[0]) < W.xMax(cw[1]) + 0.06; }
+        for (r = 0; r < 4; r++) for (i = 4; i >= 0; i--) {
+          if (!ok[i]) continue;
+          for (j = 1; j < 6; j++) {
+            if (j === i || db[j] > 1e8 || (j < 5 && !ok[j]) || segRect(N[i], N[j], hu * 0.97, hv * 0.97)) continue;
+            var dd = Math.hypot(N[j][0] - N[i][0], N[j][1] - N[i][1]) + db[j];
+            if (dd < db[i] - 1e-6) { db[i] = dd; nx[i] = j; }
+          }
         }
+        var best = nx[0] > 0 && nx[0] < 5 ? N[nx[0]] : null;
         if (best) out = T.world(best[0], best[1]);
       }
     }
@@ -271,7 +277,7 @@
     Sc.biteGiant(gi.mask, uv[0], uv[1], r / gi.L, r / gi.Wd);
     gi.flutter = 0.012; pig.fat = Math.min(0.2, pig.fat + 0.0035);
     if (A.Audio) A.Audio.crunch('leaf', pig.pan());
-    if (gi.mask.count <= gi.mask.total * 0.035) { gi.finished = true; }
+    if (gi.mask.count <= gi.mask.total * 0.05) { gi.finished = true; }
   };
   W.updateGiant = function (dt) {
     var gi = W.giant; if (!gi) return;
@@ -345,7 +351,7 @@
   };
 
   // ---------- director ----------
-  W.nextGiant = 19; W.lastTouch = 0; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 5;
+  W.nextGiant = 16; W.lastTouch = 0; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 5;
   var hintS = { t: -1, from: [0, 0], to: [0, 0] };
   W.direct = function (dt) {
     var i, p;
@@ -372,7 +378,7 @@
       if (eat && !hold) { W.zoom = 0.2; W.focus = [eat.pos[0] * 0.7, 0.04, eat.pos[2]]; } else W.zoom = 0;
     }
     // after-startle follow-ups
-    for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p.afterStartle && p.state !== 'startle') { if (p.afterStartle === 'popcorn') p.popcorn(3); p.afterStartle = null; } }
+    for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p.afterStartle && p.state !== 'startle') { if (p.afterStartle === 'popcorn') p.popcorn(4 + (i % 2)); p.afterStartle = null; } }
     // begging when nobody has fed them for a while
     if (!W.anyFood() && W.t - W.lastTouch > 9 && W.t > 8 && Math.random() < dt * 0.12) {
       p = W.pigs[(Math.random() * W.pigs.length) | 0];
@@ -380,7 +386,7 @@
     }
     // hint hand: drag from the plate to a pig
     var idle = W.t - W.lastTouch;
-    if (hintS.t < 0 && !W.giant && ((W.touches === 0 && W.t > 6 && idle > 6) || idle > 28) && W.t - (W.lastHint || -99) > 9) {
+    if (hintS.t < 0 && !W.giant && ((W.touches === 0 && W.t > 6 && idle > 6) || idle > 28) && W.t - (W.lastHint || -99) > 12) {
       var best = W.pigs[0];
       for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].pos[2] > best.pos[2]) best = W.pigs[i];
       hintS.t = 0; hintS.pig = best; W.lastHint = W.t;
@@ -391,7 +397,7 @@
       var k = U.smooth(0.6, 2.4, hintS.t);
       W.hint.x = U.lerp(a[0], b[0], k); W.hint.y = U.lerp(a[1], b[1], k) - Math.sin(k * Math.PI) * 30;
       W.hint.a = U.smooth(0, 0.35, hintS.t) * (1 - U.smooth(2.9, 3.4, hintS.t));
-      if (hintS.t > 3.4 || idle < 0.5) { hintS.t = -1; W.hint.a = 0; }
+      if (hintS.t > 3.4 || idle < 0.5 || W.giant) { hintS.t = -1; W.hint.a = 0; }
     }
     // camera: gentle breathing sway + slow push-in on the action
     W.zoomAmt = U.damp(W.zoomAmt, W.zoom, 0.9, dt);
