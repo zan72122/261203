@@ -432,9 +432,9 @@
     // 重いときは解像度を下げる
     if (!fixedScale) {
       slowAcc += dt; slowN++;
-      if (slowN >= 80) {
+      if (slowN >= 80 || slowAcc > 1.6) {
         const avg = slowAcc / slowN;
-        if (avg > 0.024 && scale > 1.0) { scale = Math.max(1.0, scale * 0.82); resize(); }
+        if (avg > 0.024 && scale > 1.0) { scale = Math.max(1.0, scale * (avg > 0.045 ? 0.7 : 0.84)); resize(); }
         slowAcc = 0; slowN = 0;
       }
     }
@@ -476,6 +476,7 @@
     window.__a04 = {
       W, D, step(sec, h) { const n = Math.round(sec / (h || 1 / 60)); for (let i = 0; i < n; i++) step(h || 1 / 60); render(); return W.t; },
       render, pick, throwFish, startShow, tapPenguin, petPenguin,
+      sim(dt) { step(dt); },
       tick(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { updatePointers(); step(1 / 60); } render(); return W.t; },
       stop() { running = false; }, go() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } },
     };

@@ -355,9 +355,10 @@
     const cur = this.fwd3;
     if (sp > 0.05) { cur[0] = v[0] / sp; cur[1] = v[1] / sp; cur[2] = v[2] / sp; }
     // 床・水面・ガラスをよける
+    const fm = o.floorM === undefined ? 0.13 : o.floorM;   // 床からはなす距離
     if (!o.noFloor) {
       const fl = Math.max(T.h(p[0], p[2]), T.h(p[0] + cur[0] * 0.35, p[2] + cur[2] * 0.35));
-      if (p[1] < fl + 0.26) des[1] += (fl + 0.26 - p[1]) * 7;
+      if (p[1] < fl + fm * 2) des[1] += (fl + fm * 2 - p[1]) * 7;
     }
     if (!o.surfaceOK && p[1] > -0.17) des[1] -= (p[1] + 0.17) * 7;
     if (p[2] > -0.26) des[2] -= (p[2] + 0.26) * 8;
@@ -391,7 +392,7 @@
     v[0] = nd[0] * sp; v[1] = nd[1] * sp; v[2] = nd[2] * sp;
     if (p[2] > -0.17) p[2] = -0.17;
     if (!o.surfaceOK && p[1] > -0.05) p[1] = -0.05;
-    if (!o.noFloor) { const fl = T.h(p[0], p[2]); if (p[1] < fl + 0.13) p[1] = fl + 0.13; }
+    if (!o.noFloor) { const fl = T.h(p[0], p[2]); if (p[1] < fl + fm) p[1] = fl + fm; }
     this.fwd3[0] = nd[0]; this.fwd3[1] = nd[1]; this.fwd3[2] = nd[2];
     this.heading = Math.atan2(nd[0], nd[2]);
     this.speed = sp;
@@ -753,11 +754,11 @@
     if (this.mode !== 'swim') return false;
     if (!s.got) {
       const tp = f.state === 'fly' ? [f.tgt[0], -0.3, f.tgt[2]] : f.pos;
-      const d = this.swimCtl(dt, tp, f.state === 'fly' ? 1.6 : 3.3, { turn: 5.5, accel: 3.5, noFloor: true });
+      const d = this.swimCtl(dt, tp, f.state === 'fly' ? 1.6 : 3.3, { turn: 5.5, accel: 3.5, floorM: 0.085 });
       this.lookPt = f.pos;
       this.tg.beak = d < 0.55 ? 0.45 : 0; this.tg.neckExt = d < 0.55 ? 1.22 : 1.08;
       const m = this.P.out.beakTip, md = Math.hypot(m[0] - f.pos[0], m[1] - f.pos[1], m[2] - f.pos[2]);
-      if (f.state !== 'fly' && (md < 0.13 || d < 0.2)) {
+      if (f.state !== 'fly' && (md < 0.14 || d < 0.22)) {
         s.got = true; s.gt = 0; f.state = 'held'; f.holder = this; f.k = 0; f.turn = 1;
         FX.bubbles(m[0], m[1], m[2], 14, 0.1, true);
         if (Au()) Au().gulp();
