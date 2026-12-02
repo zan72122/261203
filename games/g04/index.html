@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title></title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="controls" id="controls">
+    <button class="icon-btn" id="btn-launch" type="button">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="14" r="3.2" fill="currentColor" />
+        <path d="M20 14 L29 19 L33 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="33" cy="12" r="3.6" fill="#E86A7A" stroke="currentColor" stroke-width="1.6" />
+        <path d="M28 28 A12 12 0 0 1 11 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M10.5 29 L10.5 23.5 L16 24.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="btn-sound" type="button">
+      <svg class="icon-sound-on" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M11 16 L16.5 16 L23 11 L23 29 L16.5 24 L11 24 Z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M27 15.5 C29.5 17.8 29.5 22.2 27 24.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M30.5 12 C34.5 16 34.5 24 30.5 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+      </svg>
+      <svg class="icon-sound-off" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M11 16 L16.5 16 L23 11 L23 29 L16.5 24 L11 24 Z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M27.5 16 L34.5 24 M34.5 16 L27.5 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="btn-reset" type="button">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M29.5 17 A10.5 10.5 0 1 0 30 23.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" />
+        <path d="M25.5 17.5 L30.2 17.8 L30.8 12.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="physics.js"></script>
+  <script src="renderer.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
