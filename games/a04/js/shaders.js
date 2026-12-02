@@ -58,8 +58,8 @@ float caustic(vec2 p, float d) {
 vec3 waterLight(vec3 wp) {
   float depth = max(-wp.y, 0.0);
   vec2 cp = wp.xz - u_L.xz / max(u_L.y, 0.2) * wp.y * 0.6;
-  float c = caustic(cp * 2.6, clamp(0.20 + depth * 0.62, 0.0, 0.95));
-  float ci = 0.30 + 0.62 * pow(c * 0.62, 1.55);
+  float c = caustic(cp * 2.6, clamp(0.42 + depth * 1.05, 0.0, 1.5));
+  float ci = 0.40 + 0.34 * pow(c * 0.62, 1.25);
   return ci * exp(-depth * vec3(0.42, 0.11, 0.07));
 }
 // ガラス(z=0)から水中の点までの水の厚みで霞ませる
@@ -345,10 +345,11 @@ void main() {
     float tr = texture2D(u_trail, tuv).r;
     float trx = texture2D(u_trail, tuv + vec2(te, 0.0)).r - tr;
     float trz = texture2D(u_trail, tuv + vec2(0.0, te)).r - tr;
-    vec3 Nn = normalize(N + vec3(n3.r - 0.5, 0.0, n3.g - 0.5) * 0.30 + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.22 + vec3(trx, 0.0, trz) * 2.4);
+    vec4 n4 = texture2D(u_noise, v_pos.xz * vec2(0.55, 1.9) + 0.37);   // 風でできた雪のうね
+    vec3 Nn = normalize(N + vec3(n3.r - 0.5, 0.0, n3.g - 0.5) * 0.34 + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.30 + vec3(n4.r - 0.5, 0.0, n4.g - 0.5) * 0.26 + vec3(trx, 0.0, trz) * 2.4);
     float steep = 1.0 - N.y;
     float iceAmt = smoothstep(0.30, 0.55, steep + (n2.a - 0.5) * 0.25);
-    vec3 snow = vec3(0.90, 0.925, 0.96);
+    vec3 snow = vec3(0.885, 0.915, 0.955) * (0.95 + 0.07 * n2.b) * (0.97 + 0.05 * n4.a);
     vec3 ice = vec3(0.52, 0.72, 0.86) * (0.75 + 0.5 * n1.r);
     vec3 alb = mix(snow, ice, iceAmt);
     alb *= 1.0 - 0.16 * tr;
