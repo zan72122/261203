@@ -57,7 +57,7 @@ const ChipR = (() => {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     let u = common(pMesh);
     gl.uniform4f(u.u_lid, env.lid[0], env.lid[1], env.lid[0], env.lid[1]);
-    gl.uniform3fv(u.u_lidCol, env.lidCol || [0.80, 0.72, 0.58]);
+    gl.uniform3fv(u.u_lidCol, env.lidCol || [0.70, 0.56, 0.38]);
     gl.bindVertexArray(vaoMesh); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_INT, 0);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

@@ -19,7 +19,7 @@
   let VP = M.mat(), PR = M.mat(), cf = [0, 0, -1], cr = [1, 0, 0], cu = [0, 1, 0], tanY = 0.1, tanX = 0.14;
   function camGoal() {
     const m = Q.get('cam') || S.cam.mode, lp = S.lf.p, head = S.sp ? S.sp.P[4] : lp;
-    if (game.t < 1.4 && !Q.get('cam')) return { t: [13, 17, 0], vh: 56, w: 1.5 };
+    if (game.t < 2.0 && !Q.get('cam')) return { t: [13, 17, 0], vh: 56, w: 1.5 };
     switch (m) {
       case 'wide': return { t: [13, 17, 0], vh: 56, w: 2 };
       case 'close': return { t: [head[0], head[1] - 1.8, head[2]], vh: 17.5, w: 3.2 };
@@ -171,6 +171,7 @@
     if (ptr.item && ptr.item.state === 'drag') { const p = dragPoint(x, y); ptr.item.v = scl(sub(p, ptr.item.p), 8); ptr.item.p = p; }
   }, { passive: false });
   const up = e => {
+    Snd.start();
     if (e.pointerId !== ptr.id) return; e.preventDefault();
     const [x, y] = pos(e);
     if (ptr.item) {
@@ -182,6 +183,7 @@
   };
   canvas.addEventListener('pointerup', up, { passive: false });
   canvas.addEventListener('pointercancel', up, { passive: false });
+  ['touchend', 'click'].forEach(n => document.addEventListener(n, () => Snd.start(), { passive: true }));
   ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick', 'selectstart'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
   function tossFromDish(i) {
     // a tap on a bowl: one piece is tossed onto the ground near the animal

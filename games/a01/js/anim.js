@@ -436,20 +436,35 @@ const Chip = (() => {
       S.ov[0].w = S.ov[1].w = 1;
       yield* tween(0.14, t => { a.holdL = lerp3([1.9, -0.5, 0], HOLD, ease(t)); a.scale = 0.4 + 0.6 * t; });
       // lean over and add it to the hoard
-      const slot = pileSlot(S.pile);
+      const si = S.pile < 56 ? S.pile : 42 + (S.pile % 14), slot = pileSlot(si);
+      for (const o of acorns) if (o.state === 'pile' && o.slot === si) o.state = 'gone';
       yield* tween(0.16, t => { S.add[I.A + 2] = -10 * D * t; S.add[I.A + 3] = -14 * D * t; S.add[I.A + 4] = -10 * D * t; });
       const from = a.p.slice(); S.held = null; a.state = 'toss'; a.holdL = null;
       const q0 = a.q, q1 = qmul(qaa(norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), rnd() * 6), [0, 0, 0, 1]);
       S.ov[0].w = S.ov[1].w = 0;
       yield* tween(0.26, t => { a.p = lerp3(from, slot, t); a.p[1] += 1.6 * Math.sin(Math.PI * t); a.q = qslerp(q0, q1, t); S.add[I.A + 2] = -10 * D * (1 - t); S.add[I.A + 3] = -14 * D * (1 - t); S.add[I.A + 4] = -10 * D * (1 - t); });
-      a.p = slot; a.state = 'pile'; S.pile++; ev('clack', slot, S.pile);
+      a.p = slot; a.state = 'pile'; a.slot = si; S.pile++; ev('clack', slot, S.pile);
       S.add.fill(0);
       yield* wait(0.08);
     }
     releaseLimbs(); S.busy = false;
     ev('happy');
   }
+  // cheeks full: turn to face the watcher for a proud moment (the big before/after picture)
+  function* showOff() {
+    S.state = 'show'; S.cam.mode = 'close'; S.busy = true;
+    yield* faceTo(86 * D);
+    setGoal(POSE.stand, 22); lookCam(); S.blink = 1; ev('happy');
+    let t = 0;
+    while (t < 1.5) {
+      t += S.dt; S.add[I.RH] = 0.14 * Math.sin(t * 9) * Math.exp(-t * 1.3);
+      if (rnd() < S.dt * 6) for (const l of S.pouch[rnd() < 0.5 ? 0 : 1]) l.jv[1] += 2;
+      yield;
+    }
+    S.add.fill(0); S.busy = false;
+  }
   function* storeTrip(acorns) {
+    if (pouchCount() >= 5) yield* showOff();
     S.state = 'toTree'; lookAt(null);
     const bp = World.trunkP(TH0, 0, 4.5);
     yield* goTo(bp[0] + 0.5, bp[2] + 1.0, 0, true);
@@ -535,6 +550,7 @@ const Chip = (() => {
     S.state = 'beg'; S.cam.mode = 'follow';
     while (G.drag && G.drag.item.state === 'drag') {
       const it = G.drag.item, tp = it.p;
+      if (it.kind === 0 && pouchCount() >= 8) break;
       const dx = tp[0] - S.lf.p[0], dz = tp[2] - S.lf.p[2], d = Math.hypot(dx, dz);
       lookAt(tp, 1);
       if (d > 5.5) { yield* goToLive(() => G.drag && G.drag.item.state === 'drag' ? G.drag.item.p : null, 3.2); continue; }
@@ -587,7 +603,8 @@ const Chip = (() => {
     S.mode = 'free'; S.claim = null;
     if (S.surface !== 'ground') { yield* wait(0.1); return; }
     if (request) { const r = request; request = null; if (r.type === 'tap') { yield* react(G); return; } if (r.type === 'call') { yield* comeTo(r.p); return; } }
-    if (G.drag && G.drag.item.state === 'drag') { S.mode = 'beg'; yield* beg(G); return; }
+    const cnt0 = pouchCount();
+    if (G.drag && G.drag.item.state === 'drag' && !(G.drag.item.kind === 0 && cnt0 >= 8)) { S.mode = 'beg'; yield* beg(G); return; }
     const foods = G.items.filter(a => a.state === 'rest' && !a.claimed && a.p[0] > -9 && a.p[0] < 52 && a.p[2] > 0.5 && a.p[2] < 17);
     const cnt = pouchCount();
     if (foods.length) lastFood = S.time;

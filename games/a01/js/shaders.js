@@ -88,12 +88,12 @@ void main(){
   vec3 F = normalize(mix(bd(b1,a_flow), bd(b0,a_flow), w));
   float stretch = 0.0;
   if (pw > 0.003) stretch = pouch(P, N, pw);
-  float t = a_t.x, L = a_par.x * u_lenScale, lean = a_par.z, rnd = a_par.w;
+  float t = a_t.x, L = a_par.x * u_lenScale * (1.0 + stretch*0.35), lean = a_par.z, rnd = a_par.w;
   vec3 d0 = normalize(N*(1.0-lean*0.55) + F*lean);
   // tip: lies down along the flow, sags a little, moves with the air
   float wph = u_time*2.3 + rnd*6.28 + P.x*0.35 + P.y*0.2;
   vec3 sway = u_wind * (0.6+0.4*sin(wph)) + vec3(sin(wph*1.7), cos(wph*1.3), sin(wph*0.9+1.0))*0.035;
-  float flex = isTail ? 1.0 : (isWh ? 0.35 : 0.5);
+  float flex = isTail ? 1.0 : (isWh ? 0.35 : 0.5*(1.0 - clamp(stretch*1.5, 0., 0.8)));
   vec3 d1 = normalize(N*(1.0-lean)*0.55 + F*(0.35+lean) + vec3(0.,-0.22,0.)*flex + sway*flex*3.0);
   vec3 C = P + L*(d0*(t-0.5*t*t) + d1*(0.5*t*t));
   vec3 lagv = (Pl - P); float ll = length(lagv); if (ll > L*0.9) lagv *= L*0.9/ll;
@@ -114,8 +114,8 @@ void main(){
   float under = a_c1.a;
   // stretched cheek skin: the coat thins out and the pale skin tone shows through
   float sk = clamp(stretch*0.9, 0., 1.);
-  base = mix(base, vec3(0.86,0.74,0.60), sk*0.55);
-  tip = mix(tip, vec3(0.92,0.84,0.72), sk*0.5);
+  base = mix(base, vec3(0.88,0.74,0.56), sk*0.6);
+  tip = mix(tip, vec3(0.95,0.86,0.72), sk*0.6);
   under = mix(under, 1.6, sk);
   vec3 col = mix(base*under*0.5, base, smoothstep(0.0, 0.42, t));
   col = mix(col, vec3(0.012,0.01,0.009), a_c0.a * smoothstep(0.40,0.56,t) * (1.0-smoothstep(0.80,0.92,t)));

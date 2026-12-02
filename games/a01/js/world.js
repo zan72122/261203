@@ -116,15 +116,17 @@ ${SH.LIGHT}
 float bark(vec2 s){
   // old oak bark: flat plates split by narrow, deep furrows that run up the trunk
   vec2 w = s;
-  float u1 = w.x*0.82 + fbm(w*vec2(0.20,0.045))*7.5 + fbm(w*vec2(0.8,0.11))*1.3;
+  float u1 = w.x*1.0 + fbm(w*vec2(0.07,0.04))*6.0 + fbm(w*vec2(0.5,0.1))*0.55;
+  u1 += 0.85*sin(u1*0.37 + 1.3);                                                  // uneven spacing
   float f1 = abs(sin(u1));
   float gap = smoothstep(0.25, 0.6, vn(vec2(floor(u1/3.14159)*7.3, w.y*0.09)));     // furrows open and close along their length
-  float plate = mix(smoothstep(0.0, 0.34, f1), 1.0, gap*0.55);
+  float fw = mix(0.18, 0.5, h21(vec2(floor(u1/3.14159), 3.0)));
+  float plate = mix(smoothstep(0.0, fw, f1), 1.0, gap*0.55);
   float u2 = w.x*2.1 + fbm(w*vec2(0.5,0.08)+4.0)*5.0;
   float plate2 = smoothstep(0.0, 0.4, abs(sin(u2)));
-  float cross = smoothstep(0.0, 0.2, abs(2.0*vn(vec2(w.x*0.3+u1*0.4, w.y*0.5))-1.0));
+  float cross = smoothstep(0.0, 0.2, abs(2.0*vn(vec2(floor(u1/3.14159)*3.7 + w.x*0.15, w.y*0.23 + fbm(w*vec2(0.6,0.2))*1.6))-1.0));
   float grain = fbm(w*vec2(5.0, 0.9)) * 0.55 + vn(w*vec2(17.0, 3.5)) * 0.45;
-  return plate*(0.40 + 0.26*plate2 + 0.14*cross) + grain*0.2;
+  return plate*(0.44 + 0.28*plate2 + 0.07*cross) + grain*0.2;
 }
 void main(){
   float th = v_ty.x, y = v_ty.y;
@@ -290,7 +292,7 @@ void main(){
   float sun = mix(0.14, 1.0, gobo(v_p)) * occl(v_p + N*0.25);
   vec3 amb = hemi(N);
   if (u_hud > 0.5) sun = 1.0;
-  if (u_inHole > 0.5) { sun = holeLight(v_p)*0.9; amb *= mix(0.9, 0.2, clamp(dot(HOLE_C - v_p, HOLE_N)/12.0, 0., 1.)); }
+  if (u_inHole > 0.5) { sun = holeLight(v_p)*0.9; amb = (amb*0.6 + C_KEY*0.16) * mix(1.0, 0.45, clamp(dot(HOLE_C - v_p, HOLE_N)/12.0, 0., 1.)); }
   vec3 H = normalize(L_KEY + V);
   float fres = 0.04 + 0.96*pow(1.0-max(dot(N,V),0.0), 5.0);
   vec3 R = reflect(-V, N);

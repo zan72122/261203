@@ -8,7 +8,7 @@ const Model = (() => {
   // palette (sRGB)
   const C = {
     dark: [0.12, 0.08, 0.05], agouti: [0.50, 0.40, 0.27], pale: [0.90, 0.84, 0.70], gray: [0.62, 0.54, 0.41],
-    flank: [0.78, 0.57, 0.33], rust: [0.68, 0.43, 0.22], belly: [0.97, 0.94, 0.88], buff: [0.82, 0.66, 0.44],
+    flank: [0.72, 0.55, 0.35], rust: [0.66, 0.43, 0.24], belly: [0.97, 0.94, 0.88], buff: [0.79, 0.66, 0.47],
     faceDark: [0.24, 0.15, 0.09], malar: [0.52, 0.32, 0.17], white: [0.96, 0.93, 0.86], snout: [0.74, 0.54, 0.33],
     skin: [0.86, 0.62, 0.55], claw: [0.17, 0.12, 0.10], earIn: [0.80, 0.58, 0.44],
   };
@@ -41,7 +41,7 @@ const Model = (() => {
     col = mixc(col, C.belly, bl);
     const grizzle = (1 - bl) * (1 - dk) * (1 - pl * kS);
     let tip = col;
-    if (rnd() < 0.33 * grizzle) tip = mixc(col, C.dark, 0.75); else if (rnd() < 0.25 * grizzle) tip = mixc(col, C.pale, 0.5);
+    if (rnd() < 0.42 * grizzle) tip = mixc(col, C.dark, 0.75); else if (rnd() < 0.25 * grizzle) tip = mixc(col, C.pale, 0.5);
     return { col, tip, band: 0, under: mix(0.22, 0.8, bl), len: (0.62 + 0.2 * fl * (1 - bl) + 0.12 * rump) * (1 - 0.4 * nk), wid: 0.034, lean: mix(0.86, 0.66, bl), dens: 1 };
   }
   function headFur(h, rnd) {
@@ -83,7 +83,7 @@ const Model = (() => {
     if (part === PART.ARM) col = mixc(mixc(C.flank, C.buff, 0.35), mixc(C.buff, C.pale, 0.5), u);
     else col = mixc(mixc(C.rust, C.flank, 0.7), C.buff, sstep(0.4, 1, u));
     col = mixc(mixc(col, C.belly, 0.75), col, outer);
-    let tip = col; if (rnd() < 0.25 * outer) tip = mixc(col, C.dark, 0.6);
+    let tip = col; if (rnd() < 0.35 * outer) tip = mixc(col, C.dark, 0.6);
     const big = part === PART.LEG ? 1 : 0.75;
     return { col, tip, band: 0, under: mix(0.7, 0.3, outer), len: mix(0.55 * big, 0.14, sstep(0.25, 1, u)), wid: mix(0.032, 0.022, u), lean: 0.86, dens: mix(1, 1.3, u) };
   }
@@ -91,7 +91,7 @@ const Model = (() => {
   function earFur(u, inner, rnd) {
     let col = inner ? mixc(C.earIn, C.buff, 0.5) : mixc(C.faceDark, C.agouti, 0.25 + 0.2 * rnd());
     col = mixc(col, C.pale, sstep(0.78, 0.97, u) * (inner ? 0.5 : 0.95));
-    return { col, tip: col, band: 0, under: inner ? 1.0 : 0.6, len: 0.09 + 0.05 * rnd(), wid: 0.018, lean: 0.9, dens: inner ? 0.5 : 1.1 };
+    return { col, tip: col, band: 0, under: inner ? 1.7 : 1.3, len: 0.1 + 0.05 * rnd(), wid: 0.018, lean: 0.92, dens: inner ? 0.7 : 1.2 };
   }
 
   // ---------- geometry builders ----------
@@ -215,7 +215,7 @@ const Model = (() => {
       let face = [0.5, 0.1, 0.86 * sg]; face = norm(sub(face, scl(dir, dot(face, dir)))); // the open side looks forward and outward
       const ER = [[-0.25, 0.4, 0.2], [0.12, 0.56, 0.11], [0.55, 0.66, 0.07], [0.95, 0.56, 0.055], [1.25, 0.3, 0.045], [1.36, 0.06, 0.035]];
       sweep(ER.map(r => ({ c: mpt(hm, mad(eb, dir, r[0])), up: mdir(hm, face), w: [[r[0] < 0 ? B.head : B.earL + s, 1]], rx: r[1], rt: r[2], rb: r[2] })),
-        { segs: 12, sub: 3, part: PART.EAR, mat: MAT.SKIN, colorFn: (u, phi) => { const inner = Math.cos(phi) > 0; const f = earFur(u, inner, noR); return inner ? mixc(C.earIn, f.col, 0.3) : f.col.map(x => x * 0.8); } });
+        { segs: 12, sub: 3, part: PART.EAR, mat: MAT.SKIN, colorFn: (u, phi) => { const inner = Math.cos(phi) > 0; const f = earFur(u, inner, noR); const sh = 0.55 + 0.45 * sstep(0.05, 0.6, u) * (0.6 + 0.4 * Math.abs(Math.sin(phi))); return inner ? mixc(C.earIn, f.col, 0.3).map(x => x * sh) : f.col.map(x => x * 0.85); } });
     }
 
     // ----- limbs -----
