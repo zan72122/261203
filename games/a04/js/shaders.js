@@ -58,18 +58,18 @@ float caustic(vec2 p, float d) {
 vec3 waterLight(vec3 wp) {
   float depth = max(-wp.y, 0.0);
   vec2 cp = wp.xz - u_L.xz / max(u_L.y, 0.2) * wp.y * 0.6;
-  float c = caustic(cp * 1.25, clamp(0.22 + depth * 0.75, 0.0, 1.05));
-  float ci = 0.42 + 0.50 * pow(c * 0.62, 1.35);
-  return ci * exp(-depth * vec3(0.36, 0.10, 0.07));
+  float c = caustic(cp * 2.6, clamp(0.20 + depth * 0.62, 0.0, 0.95));
+  float ci = 0.30 + 0.62 * pow(c * 0.62, 1.55);
+  return ci * exp(-depth * vec3(0.42, 0.11, 0.07));
 }
 // ガラス(z=0)から水中の点までの水の厚みで霞ませる
 vec3 waterFog(vec3 col, vec3 wp) {
   float tz = clamp(-wp.z / max(u_cam.z - wp.z, 0.001), 0.0, 1.0);
   float d = length(wp - u_cam) * tz;
-  vec3 ext = exp(-d * vec3(0.46, 0.15, 0.105));
+  vec3 ext = exp(-d * vec3(0.58, 0.19, 0.12));
   float avgY = wp.y * 0.5;
-  vec3 ins = vec3(0.055, 0.34, 0.47) * exp(avgY * 0.55);
-  return col * ext + ins * (1.0 - exp(-d * 0.24));
+  vec3 ins = vec3(0.025, 0.25, 0.40) * exp(avgY * 0.7);
+  return col * ext + ins * (1.0 - exp(-d * 0.30));
 }
 vec3 finish(vec3 c) {
   c = max(c, 0.0);
@@ -156,7 +156,8 @@ void main() {
     float h0 = texture2D(u_hgt, v_uv).r;
     float hu = texture2D(u_hgt, v_uv + vec2(e, 0.0)).r;
     float hv = texture2D(u_hgt, v_uv + vec2(0.0, e)).r;
-    float bs = (1.1 + u_puff * 1.3) * (1.0 - 0.78 * whiteness);
+    float cap = 1.0 - smoothstep(0.945, 0.985, v_uv.y);   // 顔の先は羽毛が細かく、凹凸を出さない
+    float bs = (1.1 + u_puff * 1.3) * (1.0 - 0.78 * whiteness) * cap;
     N = normalize(N + bs * ((hu - h0) * TT - (hv - h0) * TL));
     // 羽の重なりの微小な遮蔽
     alb *= mix(mix(0.86, 0.97, whiteness), 1.0, h0);
@@ -376,12 +377,13 @@ void main() {
   } else {
     // 水中: 水色に塗られたプールの底。コースティクスが踊る
     vec3 Nn = normalize(N + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.35);
-    vec3 alb = vec3(0.50, 0.66, 0.70) * (0.72 + 0.4 * n1.g) * (0.86 + 0.28 * n3.a);
-    alb = mix(alb, vec3(0.30, 0.40, 0.36), smoothstep(0.55, 0.8, n1.r * 0.6 + n2.a * 0.5) * 0.5);
+    vec3 alb = vec3(0.36, 0.54, 0.62) * (0.66 + 0.5 * n1.g) * (0.92 + 0.16 * n3.a);
+    alb = mix(alb, vec3(0.20, 0.30, 0.28), smoothstep(0.50, 0.78, n1.r * 0.6 + n2.a * 0.5) * 0.6);
+    alb *= 0.82 + 0.36 * smoothstep(0.35, 0.65, n2.b);
     float sh = shadow(0.0022);
     float ndl = clamp(dot(Nn, normalize(u_L + vec3(0.0, 0.9, 0.0))) * 0.8 + 0.2, 0.0, 1.0);
     vec3 key = KEY * waterLight(v_pos) * ndl * mix(0.35, 1.0, sh) * 1.25;
-    vec3 amb = vec3(0.10, 0.30, 0.40) * exp(y * 0.3) * blob;
+    vec3 amb = vec3(0.06, 0.21, 0.31) * exp(y * 0.45) * blob;
     col = alb * (key + amb);
     col = waterFog(col, v_pos);
   }
@@ -405,7 +407,7 @@ void main() {
     col += m * vec3(0.5, 0.7, 0.8) * 0.05 * (caustic(v_pos.xy * vec2(1.0, 1.6) + vec2(0.0, u_time * 0.02), 0.7) - 0.6) * smoothstep(1.6, 0.2, y);
   } else {
     vec3 alb = vec3(0.42, 0.60, 0.66);
-    col = alb * (KEY * waterLight(v_pos) * 0.5 + vec3(0.08, 0.26, 0.36));
+    col = alb * (KEY * waterLight(v_pos) * 0.5 + vec3(0.05, 0.19, 0.29));
     col = waterFog(col, v_pos);
   }
   gl_FragColor = vec4(finish(col), 1.0);

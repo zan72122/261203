@@ -27,11 +27,11 @@
     [51.5, 6.5, 7.3, 6.4],
     [54.5, 5.9, 6.6, 5.8],
     [57.5, 5.3, 5.9, 5.4],
-    [60, 4.9, 5.5, 5.2],
-    [62.3, 4.6, 5.2, 4.9],
-    [64.0, 4.0, 4.6, 4.3],
-    [65.3, 3.1, 3.6, 3.3],
-    [66.1, 2.0, 2.4, 2.1],
+    [60, 4.9, 5.5, 5.15],
+    [62.3, 4.5, 5.15, 4.6],
+    [64.0, 3.8, 4.45, 3.75],
+    [65.3, 2.9, 3.45, 2.8],
+    [66.1, 1.9, 2.3, 1.85],
     [66.6, 0.9, 1.1, 1.0],
     [66.8, 0.15, 0.15, 0.15],
   ];
@@ -102,7 +102,7 @@
   const TL_T = [[0, 1.7], [0.3, 0.9], [1, 0.3]];
   const FLIP_LEN = 27.0, TAIL_LEN = 14.0, BEAK_U_LEN = 8.6, BEAK_L_LEN = 8.1;
   const BEAK_BASE_L = 63.6, HINGE_L = 61.8;
-  const EYE_L = 61.6, EYE_S = 4.12, EYE_UP = 1.3, EYE_R = 1.08;
+  const EYE_L = 61.9, EYE_S = 3.84, EYE_UP = 1.3, EYE_R = 1.1;
   const SHOULDER_L = 40.1;
   const toeF = (a) => {
     const t0 = Math.exp(-Math.pow((a + 0.8) / 0.21, 2)), t1 = Math.exp(-Math.pow(a / 0.21, 2)), t2 = Math.exp(-Math.pow((a - 0.8) / 0.21, 2));
@@ -317,7 +317,7 @@
       const part = m === 0 ? PM.eyeL : PM.eyeR;
       const sg = m === 0 ? 1 : -1;
       const ec = hp(EYE_L, sg * EYE_S, -EYE_UP, [0, 0, 0]);
-      let ax = hS[0] * sg + hT[0] * 0.3 - hF[0] * 0.1, ay = hS[1] * sg + hT[1] * 0.3 - hF[1] * 0.1, az = hS[2] * sg + hT[2] * 0.3 - hF[2] * 0.1;
+      let ax = hS[0] * sg + hT[0] * 0.48 - hF[0] * 0.1, ay = hS[1] * sg + hT[1] * 0.48 - hF[1] * 0.1, az = hS[2] * sg + hT[2] * 0.48 - hF[2] * 0.1;
       let l = Math.hypot(ax, ay, az); ax /= l; ay /= l; az /= l;
       let d = hT[0] * ax + hT[1] * ay + hT[2] * az;
       let ux = hT[0] - ax * d, uy = hT[1] - ay * d, uz = hT[2] - az * d;

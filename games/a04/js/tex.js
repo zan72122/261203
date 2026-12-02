@@ -78,7 +78,7 @@
   const BON_R = 5.1, BON_XM = 5.5;
   function bonnetDist(a, L) { // 白い帯（左右の目の上をつなぐ）までの距離（cm, 内側は負）
     const x = (Math.PI - a) * BON_R;
-    const Lc = 59.5 + 0.3 * x, hw = 0.72 + 0.26 * Math.min(x, BON_XM);
+    const Lc = 59.3 + 0.42 * x, hw = 0.8 + 0.36 * Math.min(x, BON_XM);
     const dL = Math.abs(L - Lc) - hw;
     const dx = x - BON_XM;
     if (dx > 0) return Math.hypot(Math.max(dL + 0.6, 0), dx) - 0.6;
@@ -98,8 +98,8 @@
     if (L < 48.2 && a < bellyEdge(L)) return 1;
     if (L > 55 && L < 68) {
       const d = bonnetDist(a, L);
-      if (d < 0) return 1;
-      if (d < 2.6 && rnd < 0.34 * Math.exp(-d / 0.75)) return 1; // 白い斑点
+      if (d < 0 && L < 64.4) return 1;
+      if (d < 2.6 && L < 63.0 && rnd < 0.34 * Math.exp(-d / 0.75)) return 1; // 白い斑点
     }
     return 0;
   }
