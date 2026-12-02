@@ -133,7 +133,9 @@
     FX.update(dt, simT);
     camUpdate(dt);
   }
+  A.advance = function (sec) { for (var k = 0; k < sec * 60; k++) step(1 / 60); return simT; };
   var ff = parseFloat(Q.ff || '0');
+  step(1 / 60);
   for (var k = 0; k < ff * 60; k++) step(1 / 60);
   cam.look = V.copy(cam.lookT); cam.fov = cam.fovT;
 

@@ -95,9 +95,12 @@
     A.GLSL_COMMON,
     'uniform vec4 uMatl;',      // kind, spec strength, spec power, noise scale
     'uniform vec4 uTint;',
+    'uniform float uClip;',
     'varying vec3 vW, vN, vC, vL;',
     'void main(){',
+    '  if (vL.x > uClip) discard;',
     '  vec3 N = normalize(vN);',
+    '  bool cut = (!gl_FrontFacing) && uClip < 10.0;',
     '  if (!gl_FrontFacing) N = -N;',
     '  vec3 Vv = normalize(uCam - vW);',
     '  float kind = uMatl.x;',
@@ -125,6 +128,14 @@
     '    alb *= 0.75 + 0.5 * n1.g;',
     '    float back = max(dot(-N, uSun), 0.0);',
     '    extra = alb * uSunC * back * 0.55 * vec3(0.9, 1.1, 0.5);',
+    '  } else if (kind < 4.5) {',    // little silver fish
+    '    float irid = 0.5 + 0.5 * sin(vL.x * 46.0 + N.y * 5.0);',
+    '    alb = vC * mix(vec3(0.92, 1.0, 1.06), vec3(1.06, 0.98, 0.90), irid) * (0.9 + 0.2 * n2.r);',
+    '    float ed = length(vec2(vL.x - 0.405, vL.y - 0.018));',
+    '    alb = mix(alb, vec3(0.9, 0.9, 0.85), smoothstep(0.050, 0.040, ed));',
+    '    alb = mix(alb, vec3(0.02), smoothstep(0.030, 0.022, ed));',
+    '    if (cut) { alb = vec3(0.86, 0.64, 0.58) * (0.9 + 0.2 * n2.g); spec = 0.05; }',
+    '    else { vec3 R4 = reflect(-Vv, N); extra = uSkyC * alb * smoothstep(-0.2, 0.8, R4.y) * 0.9; }',
     '  } else {',                    // brushed steel (bucket)
     '    vec3 R = reflect(-Vv, N);',
     '    float streak = texture2D(uNoise, vec2(vL.y * 3.0, atan(vL.x, vL.z) * 6.0)).r;',
@@ -476,6 +487,7 @@
     gl.uniform4f(u.uMatl, kind, spec, spow, nscale);
     gl.uniform4f(u.uTint, tint[0], tint[1], tint[2], tint[3] === undefined ? 1 : tint[3]);
     if (sway) gl.uniform4f(u.uSway, sway[0], sway[1], sway[2], sway[3]); else gl.uniform4f(u.uSway, 0, 0, 0, 0);
+    gl.uniform1f(u.uClip, 99);
   };
 
   // static environment (opaque)

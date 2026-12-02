@@ -483,7 +483,7 @@
       // free arms (upright / handling things)
       if (isArm) {
         var H = o.hand[li];
-        var wantFree = (hm !== 'foot' && (u > 0.35 || hm === 'reachLow')) ? 1 : 0;
+        var wantFree = (hm !== 'foot' && (u > 0.35 || o.tread.x > 0.4)) ? 1 : 0;
         A.spring(H.free, wantFree, 13, dt);
         var fr = H.free.x;
         if (fr > 0.002) {
