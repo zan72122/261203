@@ -28,13 +28,13 @@
   ell([0, 3.05, -3.3], [3.2, 2.95, 3.2], B.pelvis);
   ell([0, 3.0, -0.3], [3.2, 2.9, 3.2], B.belly);
   ell([0, 3.0, 2.3], [2.85, 2.6, 2.6], B.chest);
-  ell([0, 3.55, 5.1], [2.35, 2.2, 2.45], B.head);
-  ell([0, 3.15, 7.0], [1.25, 1.12, 1.65], B.head);       // 鼻先へのびるマズル
-  ell([0, 2.3, 6.5], [1.05, 0.75, 1.25], B.head);        // あご
+  ell([0, 3.6, 5.0], [2.3, 2.25, 2.4], B.head);
+  ell([0, 3.1, 6.9], [1.12, 1.05, 1.75], B.head);       // 鼻先へのびるマズル
+  ell([0, 2.45, 6.3], [0.95, 0.7, 1.2], B.head);        // あご
   [1, -1].forEach(function (s) {
     var L = s > 0;
-    ell([0.5 * s, 2.72, 8.05], [0.62, 0.58, 0.62], B.head);         // ひげ袋（ω の形）
-    ell([1.45 * s, 2.8, 5.7], [1.25, 1.2, 1.5], B.head);            // 頬（ふだんは小さい）
+    ell([0.42 * s, 2.72, 8.0], [0.56, 0.52, 0.6], B.head);         // ひげ袋（ω の形）
+    ell([1.2 * s, 2.85, 5.6], [1.1, 1.05, 1.4], B.head);            // 頬（ふだんは小さい）
     cap([1.9 * s, 2.3, 2.9], [2.1 * s, 1.0, 3.6], 0.82, L ? B.armL : B.armR);
     cap([2.1 * s, 1.0, 3.6], [2.0 * s, 0.5, 4.45], 0.52, L ? B.handL : B.handR);
     ell([2.15 * s, 2.15, -2.6], [1.5, 2.0, 2.1], L ? B.thighL : B.thighR);
@@ -171,9 +171,9 @@
     var F = {};
     var hc = [0, 3.7, 5.3];
     [1, -1].forEach(function (s) {
-      var d = V.norm([0.74 * s, 0.26, 0.62]);
+      var d = V.norm([0.7 * s, 0.3, 0.66]);
       var p = castOut(hc, d), n = grad(p[0], p[1], p[2]);
-      F[s > 0 ? 'eyeL' : 'eyeR'] = V.sub(p, V.mul(n, EYE_R * 0.42));
+      F[s > 0 ? 'eyeL' : 'eyeR'] = V.sub(p, V.mul(n, EYE_R * 0.62));
     });
     var np = castOut([0, 3.12, 7.0], V.norm([0, 0.0, 1]));
     F.nose = np;
@@ -184,9 +184,9 @@
 
   // ---------- 毛色パターン（ゴールデンハムスター） ----------
   function srgb(r, g, b) { return [r / 255, g / 255, b / 255]; }
-  var C_GOLD = srgb(226, 152, 82), C_GOLD_D = srgb(196, 118, 58), C_GOLD_L = srgb(240, 186, 124);
+  var C_GOLD = srgb(206, 132, 72), C_GOLD_D = srgb(168, 98, 50), C_GOLD_L = srgb(232, 178, 122);
   var C_WHITE = srgb(252, 247, 238), C_CREAM = srgb(246, 232, 208);
-  var C_DARK = srgb(74, 50, 38), C_TICK = srgb(104, 66, 42);
+  var C_DARK = srgb(96, 62, 44), C_TICK = srgb(104, 66, 42);
   var C_UNDER = srgb(108, 100, 104), C_UNDER_W = srgb(214, 208, 202);
   var C_PINK = srgb(236, 176, 170);
   function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
@@ -212,7 +212,7 @@
     // 頬の黒い筋と、その後ろの白い三日月
     var sd = segDist2(y, z, 4.35, 4.15, 2.3, 3.25);
     var side = H.smooth(1.0, 1.7, ax);
-    var flash = H.smooth(0.55, 0.2, sd[0] + (n2 - 0.5) * 0.3) * side * H.smooth(4.9, 4.2, y);
+    var flash = H.smooth(0.6, 0.15, sd[0] + (n2 - 0.5) * 0.3) * side * H.smooth(4.9, 4.2, y) * 0.8;
     var cres = segDist2(y, z, 4.5, 3.1, 2.4, 2.3);
     var crescent = H.smooth(0.75, 0.3, cres[0] + (n2 - 0.5) * 0.35) * side * H.smooth(5.0, 4.0, y);
     white = Math.max(white, crescent * 0.95);
@@ -224,7 +224,7 @@
     tip = mix3(tip, C_DARK, flash * (1 - wHead * 0.7));
     var dark = (1 - white);
     var root = mix3(C_UNDER_W, C_UNDER, dark);
-    var tick = dark * (0.25 + spine * 0.6);
+    var tick = dark * (0.38 + spine * 0.5);
     // 毛の長さ
     var len = 1.12 + H.smooth(-1, -5, z) * 0.22 + white * (1 - head) * 0.12;
     len = H.lerp(len, 0.62, head);
@@ -240,6 +240,9 @@
     // 鼻先の地肌はピンク
     var pink = H.smooth(0.75, 0.3, dn);
     tip = mix3(tip, C_PINK, pink); root = mix3(root, C_PINK, pink * 0.8);
+    // 鼻の下のすじ（口もと）
+    var phil = H.smooth(0.1, 0.03, ax) * H.smooth(F.nose[1] - 0.12, F.nose[1] - 0.3, y) * H.smooth(F.mouth[1] - 0.5, F.mouth[1] - 0.1, y) * H.smooth(7.0, 7.6, z);
+    tip = mix3(tip, srgb(150, 96, 92), phil * 0.8); root = mix3(root, srgb(120, 70, 70), phil); len *= 1 - phil * 0.6;
     // 目のふちは少し暗い
     var rim = H.smooth(EYE_R * 1.5, EYE_R * 1.0, de);
     tip = mix3(tip, mix3(C_TICK, tip, white * 0.6 + 0.25), rim * 0.55);
@@ -268,8 +271,8 @@
     function P(r, a) {
       var s = Math.sin(a) * r, t = -Math.cos(a) * r;          // t=-1 がつけ根側
       var w = 0.5 + 0.5 * H.smooth(-1.0, -0.1, t);
-      var x = s * 0.78 * w, y = (t + 0.86) * 0.84;
-      var zc = -0.36 * Math.pow(Math.max(0, 1 - r * r), 0.7) - 0.1 * (1 - t) * 0.5;
+      var x = s * 1.02 * w, y = (t + 0.86) * 1.06;
+      var zc = -0.42 * Math.pow(Math.max(0, 1 - r * r), 0.7) - 0.1 * (1 - t) * 0.5;
       return [x, y, zc];
     }
     for (var i = 0; i <= NU; i++) for (var j = 0; j <= NV; j++) {
@@ -344,7 +347,7 @@
       var c = coat(p, n, F); vcoat[i] = c;
       for (var k = 0; k < 4; k++) { bi[i * 4 + k] = w.i[k]; bw[i * 4 + k] = Math.round(w.w[k] * 255); }
       // 地肌（毛の奥）の色：根もと色を暗く
-      var sk = mix3(c.root, c.tip, 0.3);
+      var sk = mix3(c.root, c.tip, 0.55);
       col[i * 4] = sk[0] * 255; col[i * 4 + 1] = sk[1] * 255; col[i * 4 + 2] = sk[2] * 255; col[i * 4 + 3] = 255;
       flen[i] = c.len;
     }
@@ -399,12 +402,12 @@
       var tipc = ct.tip.slice(), br = 0.9 + rng.next() * 0.2 + (nz2) * 0.12;
       tipc[0] = H.clamp(tipc[0] * br, 0, 1); tipc[1] = H.clamp(tipc[1] * br, 0, 1); tipc[2] = H.clamp(tipc[2] * br, 0, 1);
       var tick = rng.next() < ct.tick ? 0.55 + rng.next() * 0.45 : rng.next() * 0.15 * (1 - ct.white);
-      var wid = (0.03 + rng.next() * 0.014) * (0.75 + 0.25 * H.clamp(len, 0, 1));
+      var wid = (0.025 + rng.next() * 0.012) * (0.75 + 0.25 * H.clamp(len, 0, 1));
       put(s, P, Nn, dir, len, wid, rng.next(), rng.next(), tipc, tick, ct.root, ct.white, wsel.i, wsel.w);
     }
     // ----- 耳 -----
     var ears = [buildEar(1), buildEar(-1)];
-    var C_EARFUR = srgb(196, 170, 150), C_EARROOT = srgb(150, 120, 110);
+    var C_EARFUR = srgb(170, 146, 130), C_EARROOT = srgb(120, 96, 90);
     ears.forEach(function (ear, e) {
       var bone = e === 0 ? B.earL : B.earR, nvE = ear.pos.length / 3, ntE = ear.idx.length / 3;
       for (var q = 0; q < NE; q++) {

@@ -11,7 +11,7 @@
     'uniform mat4 uShVP; uniform sampler2D uShTex; uniform vec2 uShTexel;',
     'uniform vec4 uFocus;', // x:ピント距離 y:1/ぼけ幅 z:露出 w:時間
     'vec3 tone(vec3 c){ c*=uFocus.z; c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); return pow(clamp(c,0.0,1.0),vec3(0.4545)); }',
-    'float cocOf(float d){ float x=(d-uFocus.x)*uFocus.y; return clamp(abs(x)*(x<0.0?1.25:1.0)-0.05,0.0,1.0); }',
+    'float cocOf(float d){ float x=(d-uFocus.x)*uFocus.y; return clamp(abs(x)-0.16,0.0,1.0); }',
     'vec3 hemi(vec3 n){ return mix(uGndCol,uSkyCol,n.y*0.5+0.5); }',
     'float shadow4(vec3 wp,float bias){',
     '  vec4 sp=uShVP*vec4(wp,1.0); vec3 s=sp.xyz*0.5+0.5; float z=s.z-bias; float r=0.0;',
@@ -64,7 +64,7 @@
     '  float wsw=sin(uFocus.w*31.0+aDir.w*9.0)*uFur.w + sin(uFocus.w*2.3+aNrm.w*7.0)*uFur.w*0.6;',
     '  D=normalize(D+cross(vec3(0.0,1.0,0.0),D)*wsw);',
     '  vec3 Dt=D-N*dot(D,N);',
-    '  vec3 bend=(Dt*0.34-N*0.24+cross(N,D)*aNrm.w*0.42)*uFur.z+vec3(0.0,-0.1,0.0);',
+    '  vec3 bend=(Dt*0.4-N*0.3+cross(N,D)*aNrm.w*0.5)*uFur.z+vec3(0.0,-0.1,0.0);',
     '  vec3 pos=P+L*(D*t+bend*t*t);',
     '  vec3 T=normalize(D+2.0*bend*t);',
     // 指でなでると毛が寝て分かれる
@@ -113,8 +113,7 @@
     'varying vec3 vN; varying vec3 vW; varying vec3 vC;',
     'void main(){',
     '  vec3 N=normalize(vN); float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
-    '  float sh=shadow4(vW+N*0.2,0.003);',
-    '  vec3 c=vC*(hemi(N)*0.34+uSunCol*nl*sh*0.5);',
+    '  vec3 c=vC*(hemi(N)*0.55+uSunCol*nl*0.22);',
     '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
     '}'
   ].join('\n');
@@ -144,7 +143,7 @@
     'void main(){',
     '  vec3 N=normalize(vN); vec3 Vv=normalize(uCam-vW);',
     '  float y=vL.y; float open=uLid.x;',
-    '  float top=mix(-0.12,0.74,open)-uLid.y*0.25*(1.0-abs(vL.x)*0.0); float bot=mix(-0.2,-0.86,open)+uLid.y*0.5;',
+    '  float top=mix(-0.12,1.02,open)-uLid.y*0.25; float bot=mix(-0.2,-1.02,open)+uLid.y*0.5;',
     '  float e=min(top-y,y-bot);',  // >0 なら眼球が見える
     '  vec3 c;',
     '  if(e>0.0){',
@@ -259,7 +258,7 @@
       var nn = H.sdfGrad(wk.root[0], wk.root[1], wk.root[2]);
       wi8[o + 12] = nn[0] * 127; wi8[o + 13] = nn[1] * 127; wi8[o + 14] = nn[2] * 127; wi8[o + 15] = (wk.r * 2 - 1) * 127;
       wi8[o + 16] = wk.dir[0] * 127; wi8[o + 17] = wk.dir[1] * 127; wi8[o + 18] = wk.dir[2] * 127; wi8[o + 19] = wk.side * 100;
-      wu[o + 20] = H.clamp(wk.len / 4.0, 0, 1) * 255; wu[o + 21] = 0.2 * 255; wu[o + 22] = 0; wu[o + 23] = 255;
+      wu[o + 20] = H.clamp(wk.len / 4.0, 0, 1) * 255; wu[o + 21] = 0.13 * 255; wu[o + 22] = 0; wu[o + 23] = 255;
       wu[o + 24] = 250; wu[o + 25] = 246; wu[o + 26] = 240; wu[o + 27] = 255; wu[o + 28] = 236; wu[o + 29] = 228; wu[o + 30] = 220; wu[o + 31] = 255;
       wu[o + 32] = B.nose; wu[o + 33] = B.head; wu[o + 36] = 200; wu[o + 37] = 55;
     }
@@ -325,6 +324,7 @@
     function headPt(p) { var r = Q.rot(headB.q, V.sub(p, PIV[B.head])); return V.add(headB.p, r); }
     function hand(bi, armI, hp, sgn) {
       var g = modelPt(hp.g), h = headPt(hp.h), u = hp.up;
+      if (hp.hc) { var hcp = V.add(chestB.p, Q.rot(chestB.q, V.sub(hp.h, PIV[B.chest]))); h = V.lerp(h, hcp, hp.hc); }
       var p = V.lerp(g, h, u);
       // 口もとでは手のひらを内に向け、指を上へ
       var qUp = Q.mul(headB.q, Q.mul(Q.axis(1, 0, 0, -1.25 + hp.spin), Q.axis(0, 0, 1, sgn * 1.2)));
@@ -486,8 +486,8 @@
     gl.bindVertexArray(this.furVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.stripN, Math.floor(this.strandCount * frac));
     // ひげ
-    gl.uniform4f(prog.u.uFur, 2.0, 1.0, 0.35, this.whiskAmp || 0.03);
-    gl.uniform4f(prog.u.uFur2, 0, 0.5, 0.9, 1.25);
+    gl.uniform4f(prog.u.uFur, 2.0, 1.0, 0.6, this.whiskAmp || 0.03);
+    gl.uniform4f(prog.u.uFur2, 0, 0.4, 0.9, 0.95);
     gl.bindVertexArray(this.whiskVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.wStripN, this.whiskN);
     gl.bindVertexArray(null);

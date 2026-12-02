@@ -73,6 +73,29 @@
     '  } else if(uMat.x<2.5){',
     // 奥の部屋（あらかじめぼかした絵）
     '    vec3 t=texture2D(uTex,vUv).rgb; gl_FragColor=vec4(t,1.0); return;',
+    '  } else if(uMat.x<3.5){',
+    // 陶器（うわぐすりのつや）
+    '    alb=uCol*(0.97+0.03*vn(vL.xz*14.0)); shin=120.0;',
+    '    alb=mix(alb,uCol*vec3(0.55,0.75,1.0)*0.9,smoothstep(0.86,0.9,vUv.y)*uMat.z);', // ふちの色
+    '  } else if(uMat.x<4.5){',
+    // 木（板の木目）
+    '    vec3 q=vL*uMat.z; float gr=vn(vec2(q.x*0.6+vn(q.xy*0.7)*2.0,q.y*9.0))*0.6+vn(vec2(q.x*2.0,q.y*30.0+q.z*30.0))*0.4;',
+    '    alb=uCol*(0.72+0.4*gr); alb=mix(alb,alb*vec3(0.8,0.7,0.6),smoothstep(0.6,0.9,vn(q.xy*vec2(0.3,3.0)+7.0)));',
+    '    shin=14.0;',
+    '    if(uMat.w>0.5){',   // 家の正面：アーチ形の入口（中は暗い）
+    '      vec2 d=vec2(vUv.x-0.5,vUv.y); float arch=max(abs(d.x)-0.2, d.y-0.42); float r=length(vec2(d.x,max(d.y-0.42,0.0)));',
+    '      float inside=step(abs(d.x),0.2)*step(d.y,0.42)+step(r,0.2)*step(0.42,d.y); inside=clamp(inside,0.0,1.0);',
+    '      float edge=smoothstep(0.24,0.2,max(abs(d.x),r))*step(d.y,0.66);',
+    '      alb=mix(alb,alb*0.7,edge*(1.0-inside)); alb=mix(alb,vec3(0.035,0.025,0.02)+uCol*0.05*smoothstep(0.3,0.0,d.y),inside); spec*=1.0-inside;',
+    '    }',
+    '  } else if(uMat.x<5.5){',
+    // 砂（細かい粒ときらめき）
+    '    float n=vn(vW.xz*7.0)*0.5+vn(vW.xz*23.0)*0.5; alb=uCol*(0.8+0.25*n);',
+    '    float sp=step(0.992,hash21(floor(vW.xz*42.0))); spec=sp*2.5; shin=60.0;',
+    '    N=normalize(N+vec3(vn(vW.xz*30.0)-0.5,0.0,vn(vW.xz*30.0+9.0)-0.5)*0.5);',
+    '  } else if(uMat.x<6.5){',
+    // 回し車（プラスチック）。走る面には細い横すじ
+    '    float rid=smoothstep(0.35,0.5,abs(fract(vUv.x*uMat.z)-0.5)); alb=uCol*mix(1.0,0.82,rid*uMat.w); shin=50.0;',
     '  }',
     '  float nl=clamp(dot(N,uSunDir),0.0,1.0);',
     '  float sh=shadowSoft(vW+N*0.06,0.0025,3.5,gl_FragCoord.xy);',
@@ -194,8 +217,8 @@
     quad([X0 - 1.2, WH, Z0 - 1.2], [X1 + 1.2, WH, Z0 - 1.2], [X1 + 1.2, WH, Z0], [X0 - 1.2, WH, Z0], [0, 1, 0]);
     this.walls = mk(wp, wn, wu, wi);
     // 奥の部屋
-    var bz = -95, bw = 150, bh = 75;
-    this.backdrop = mk([-bw, -12, bz, bw, -12, bz, bw, bh * 2 - 12, bz, -bw, bh * 2 - 12, bz], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3]);
+    var bz = -95, bw = 85;
+    this.backdrop = mk([-bw, -22, bz, bw, -22, bz, bw, 63, bz, -bw, 63, bz], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3]);
     this.roomTex = G.tex(0, 0, { source: paintRoom() });
     this.ident = M.create();
     this.colGround = srgb(196, 160, 112); this.colWall = srgb(168, 214, 206);

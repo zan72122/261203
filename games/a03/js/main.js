@@ -77,9 +77,9 @@
   // ---------- 光 ----------
   var env = {
     vp: M.create(), cam: [0, 0, 0],
-    sunDir: V.norm([-0.5, 0.72, 0.48]), sunCol: [3.3, 2.95, 2.45],
-    rimDir: V.norm([0.62, 0.42, -0.66]), rimCol: [1.15, 1.2, 1.35],
-    skyCol: [0.62, 0.68, 0.78], gndCol: [0.5, 0.4, 0.28],
+    sunDir: V.norm([-0.5, 0.72, 0.48]), sunCol: [2.5, 2.2, 1.8],
+    rimDir: V.norm([0.62, 0.42, -0.66]), rimCol: [0.9, 0.95, 1.1],
+    skyCol: [0.46, 0.52, 0.62], gndCol: [0.36, 0.28, 0.19],
     shVP: M.create(), shTex: shTex, shTexel: [1 / SH, 1 / SH],
     focus: [40, 0.05, 1.0, 0], winDir: V.norm([-0.5, 0.55, 0.67])
   };
@@ -112,7 +112,7 @@
 
   // ---------- 世界 ----------
   var scene = H.scene = new H.Scene(gl);
-  var ham = H.ham = new H.Hamster(gl, { strands: qs.strands ? +qs.strands : 130000 });
+  var ham = H.ham = new H.Hamster(gl, { strands: qs.strands ? +qs.strands : 170000 });
   var game = H.Game ? new H.Game(ham, scene, cam, env) : null;
   H.game = game;
 
@@ -130,14 +130,21 @@
       if (slowT > 1.2) { slowT = 0; if (quality.res > 0.45) { quality.res *= 0.82; resize(); } else if (quality.fur > 0.5) quality.fur *= 0.85; }
       if (fastT > 6) { fastT = 0; if (quality.fur < 1) quality.fur = Math.min(1, quality.fur / 0.85); else if (quality.res < 1) { quality.res = Math.min(1, quality.res / 0.9); resize(); } }
     }
-    if (game) game.update(dt, time);
+    if (game) {
+      if (qs.at && !H.warped) { // 検証用：指定時刻まで早送りして止める
+        H.warped = true; var T = +qs.at, st = 1 / 60; time = 0;
+        while (time < T) { time += st; game.update(st, time); if (H.warpHook) H.warpHook(time, game); }
+        qs.freeze = 1;
+      }
+      game.update(dt, time);
+    }
     else { ham.pos[1] = H.floorH(0, 0) - 0.1; ham.solve(); }
     if (H.debugHook) H.debugHook(time);
     if (qs.cam) { var cv = qs.cam.split(',').map(Number); cam.eye = [cv[0], cv[1], cv[2]]; cam.at = [cv[3], cv[4], cv[5]]; if (cv[6]) cam.fov = cv[6] * Math.PI / 180; }
     updateCamera();
     // ピントはハムスターの顔に合わせる
     var hw = ham.headWorld(), fd = V.dot(V.sub(hw, cam.eye), V.norm(V.sub(cam.at, cam.eye)));
-    env.focus[0] = fd; env.focus[1] = 1.9 / fd;
+    env.focus[0] = fd; env.focus[1] = 1.6 / fd;
     env.focus[3] = time;
     render();
   }
