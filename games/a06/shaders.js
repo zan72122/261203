@@ -159,7 +159,7 @@
     '  vec4 clip2 = uVP * vec4(wp.xyz + T * 0.004, 1.0);',
     '  vec2 sd = (clip2.xy / clip2.w - clip.xy / clip.w) * uView + vec2(1e-5, 0.0);',
     '  sd = normalize(sd);',
-    '  float taper = mix(1.0, 0.3, s);',
+    '  float taper = mix(1.0, 0.22, s);',
     '  float hw = max(aPrm.y * uFur.z * sc * uPix / clip.w, 0.55) * taper;',
     '  clip.xy += vec2(-sd.y, sd.x) * aStrand.y * hw * 2.0 / uView * clip.w;',
     '  gl_Position = clip;',
@@ -272,7 +272,7 @@
     '  vec3 lc = lidc * (ambientAt(N) + uSunCol * clamp((ndl + 0.3) / 1.3, 0.0, 1.0) * sh) * 0.75;',
     // eyeball: deep brown-black, wet
     '  vec3 R = reflect(-V, N);',
-    '  float fres = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(N, V)), 5.0);',
+    '  float fres = min(0.3, 0.03 + 0.97 * pow(1.0 - max(0.0, dot(N, V)), 5.0));',
     '  vec3 base = uEyeCol * (0.25 + 0.75 * clamp(ndl * 0.5 + 0.5, 0.0, 1.0)) * (ambientAt(N) + uSunCol * sh * 0.5);',
     // reflected room: bright window rectangle + pale floor + dark ceiling
     '  vec3 wd = normalize(uFillDir);',
@@ -282,7 +282,7 @@
     '  win *= 1.0 - 0.8 * (1.0 - smoothstep(0.015, 0.035, abs(wq.x))) ;',
     '  win *= 1.0 - 0.8 * (1.0 - smoothstep(0.015, 0.035, abs(wq.y - 0.05)));',
     '  vec3 envc = mix(uGndCol * 1.6, uSkyCol * 0.5, smoothstep(-0.25, 0.3, R.y));',
-    '  vec3 ec = base + envc * fres * 1.2 + uFillCol * 5.5 * win + uSunCol * sh * pow(max(0.0, dot(R, uSunDir)), 180.0) * 3.0;',
+    '  vec3 ec = base + envc * fres * 0.8 + uFillCol * 5.5 * win + uSunCol * sh * pow(max(0.0, dot(R, uSunDir)), 180.0) * 3.0;',
     '  ec *= mix(0.45, 1.0, smoothstep(lidTop + 0.02, lidTop - 0.3, up));', // lid shadow on the eye
     '  vec3 c = mix(ec, lc, lid);',
     '  c *= mix(1.0, 0.35, smoothstep(0.1, 0.0, abs(ax - 0.47)) * (1.0 - lid) + lid * smoothstep(0.08, 0.0, min(abs(up - lidTop), abs(up - lidBot))) * 0.8);',

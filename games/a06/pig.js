@@ -62,10 +62,12 @@
 
   // ---- movement primitives ----
   P.steer = function (tx, tz, maxSpeed, arrive, dt) {
-    var dx = tx - this.pos[0], dz = tz - this.pos[2], d = Math.hypot(dx, dz);
-    var diff = d > 0.008 ? U.angDiff(this.yaw, Math.atan2(-dz, dx)) : 0;
+    var d = Math.hypot(tx - this.pos[0], tz - this.pos[2]);
+    var w = A.world.route(this, tx, tz), via = w[0] !== tx || w[1] !== tz;
+    var dx = w[0] - this.pos[0], dz = w[1] - this.pos[2], dw = Math.hypot(dx, dz);
+    var diff = dw > 0.008 ? U.angDiff(this.yaw, Math.atan2(-dz, dx)) : 0;
     this.yawRate = U.damp(this.yawRate, U.clamp(diff * 6.5, -5.5, 5.5), 10, dt);
-    var sp = d > arrive ? maxSpeed * U.clamp((d - arrive) / 0.07, 0.2, 1) * U.clamp(1 - Math.abs(diff) / 1.5, 0.08, 1) : 0;
+    var sp = d > arrive ? maxSpeed * (via ? 1 : U.clamp((d - arrive) / 0.07, 0.2, 1)) * U.clamp(1 - Math.abs(diff) / 1.5, 0.08, 1) : 0;
     this.speed = U.damp(this.speed, sp, 9, dt);
     return d;
   };
@@ -81,6 +83,7 @@
     var m = this.mouthWorld(), f = this.fwd();
     var mouthFwd = (m[0] - this.pos[0]) * f[0] + (m[2] - this.pos[2]) * f[1];
     var dx = T[0] - this.pos[0], dz = T[2] - this.pos[2], d = Math.hypot(dx, dz);
+    if (d > 0.2) { var w = A.world.route(this, T[0], T[2]); if (w[0] !== T[0] || w[1] !== T[2]) { dx = w[0] - this.pos[0]; dz = w[1] - this.pos[2]; d = Math.max(d, 0.3); } }
     var diff = d > 0.02 ? U.angDiff(this.yaw, Math.atan2(-dz, dx)) : 0;
     this.yawRate = U.damp(this.yawRate, U.clamp(diff * 7, -5.5, 5.5), 12, dt);
     var err = d - mouthFwd;
@@ -176,7 +179,7 @@
           this.look = this.leafCell;
           if (d < 0.024) {
             this.chewing = 1; this.biteT -= dt;
-            if (this.biteT <= 0) { W.biteLeaf(this, this.leafCell); this.biteT = 0.62 + Math.random() * 0.22; this.leafScan = 0; this.dip = 1; }
+            if (this.biteT <= 0) { W.biteLeaf(this, this.leafCell); this.biteT = 0.4 + Math.random() * 0.16; this.leafScan = 0; this.dip = 1; }
           }
         }
       }
@@ -188,13 +191,13 @@
       var en = T.world(-this.tunnelDir * (T.len / 2 + 0.13), 0), ou = T.world(this.tunnelDir * (T.len / 2 + 0.16), 0);
       if (this.wait > 0) { this.wait -= dt; this.speed = U.damp(this.speed, 0, 8, dt); this.yawRate = U.damp(this.yawRate, 0, 8, dt); this.look = [T.x, 0.05, T.z]; }
       else if (this.tunnelPhase === 0) {
-        d = this.steer(en[0], en[1], 0.36, 0.02, dt);
-        if (d < 0.035) this.tunnelPhase = 1;
-        if (this.stateT > 7) this.setState('idle', 'sit');
+        d = this.steer(en[0], en[1], 0.38, 0.02, dt);
+        if (d < 0.04) this.tunnelPhase = 1;
+        if (this.stateT > 11) this.setState('idle', 'sit');
       } else {
         d = this.steer(ou[0], ou[1], 0.4, 0.01, dt);
         this.inTunnel = Math.abs(T.local(this.pos[0], this.pos[2])[0]) < T.len / 2 + 0.09;
-        if (d < 0.04 || this.stateT > 9) { this.inTunnel = false; this.setState('idle', 'sit'); this.subT = 0.8; this.joy = 0.6; this.lookPt = W.camPt; if (Math.random() < 0.6) this.putt(W, 3); }
+        if (d < 0.04 || this.stateT > 16) { this.inTunnel = false; this.setState('idle', 'sit'); this.subT = 0.8; this.joy = 0.6; this.lookPt = W.camPt; if (Math.random() < 0.6) this.putt(W, 3); }
       }
     } else if (st === 'popcorn') {
       this.speed = U.damp(this.speed, 0, 6, dt);
@@ -337,9 +340,9 @@
     this.updatePaws(spN);
   };
 
-  var PAW = [[0.215, 0.128, 0.35], [0.215, -0.128, -0.35], [-0.2, 0.19, 0.9], [-0.2, -0.19, -0.9]];
+  var PAW = [[0.215, 0.118, 0.35], [0.215, -0.118, -0.35], [-0.2, 0.172, 0.9], [-0.2, -0.172, -0.9]];
   P.updatePaws = function (spN) {
-    var c = Math.cos(this.yaw), s = Math.sin(this.yaw), sc = this.scale, k = sc / 0.27, rear = this.pose.rear, sq = 1 + 0.55 * this.pose.squash + this.pose.fat;
+    var c = Math.cos(this.yaw), s = Math.sin(this.yaw), sc = this.scale, k = sc / 0.27 * 0.86, rear = this.pose.rear, sq = 1 + 0.55 * this.pose.squash + this.pose.fat;
     for (var i = 0; i < 4; i++) {
       var d = PAW[i], pw = this.paws[i], ph = this.gait + (i === 0 || i === 3 ? 0 : Math.PI);
       var lx = d[0] + Math.sin(ph) * 0.03 * spN, lz = d[1] * (i < 2 ? 1 : sq), y = this.pos[1] + Math.max(0, Math.cos(ph)) * 0.004 * spN * k;

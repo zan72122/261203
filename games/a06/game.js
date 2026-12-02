@@ -21,6 +21,40 @@
     var a = Math.random() * 6.28, r = range * (0.4 + 0.6 * Math.random());
     return W.clampPt([pig.pos[0] + Math.cos(a) * r, pig.pos[2] + Math.sin(a) * r]);
   };
+  // --- walking round things (tunnel = rotated rectangle, plate = circle) ---
+  function segRect(a, b, hu, hv) {
+    var t0 = 0, t1 = 1, dx = b[0] - a[0], dy = b[1] - a[1], p = [-dx, dx, -dy, dy], q = [a[0] + hu, hu - a[0], a[1] + hv, hv - a[1]];
+    for (var i = 0; i < 4; i++) {
+      if (Math.abs(p[i]) < 1e-9) { if (q[i] < 0) return false; }
+      else { var r = q[i] / p[i]; if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } }
+    }
+    return t0 < t1;
+  }
+  W.route = function (pig, tx, tz) {
+    var T = Sc.tunnel, PL = Sc.plate, k = pig.scale / 0.27, out = [tx, tz], i;
+    if (!(pig.state === 'tunnel' && pig.tunnelPhase === 1)) {
+      var a = T.local(pig.pos[0], pig.pos[2]), b = T.local(tx, tz), hu = T.len / 2 + 0.055 * k, hv = T.hw + 0.075 * k;
+      if (segRect(a, b, hu, hv)) {
+        var best = null, bd = 1e9, cu = hu + 0.06, cv = hv + 0.06, cs = [[cu, cv], [cu, -cv], [-cu, cv], [-cu, -cv]];
+        for (i = 0; i < 4; i++) {
+          var c = cs[i];
+          if (segRect(a, c, hu * 0.97, hv * 0.97)) continue;
+          var d = Math.hypot(c[0] - a[0], c[1] - a[1]) + Math.hypot(b[0] - c[0], b[1] - c[1]);
+          if (d < bd) { bd = d; best = c; }
+        }
+        if (best) out = T.world(best[0], best[1]);
+      }
+    }
+    var dx = out[0] - pig.pos[0], dz = out[1] - pig.pos[2], L2 = dx * dx + dz * dz;
+    if (L2 > 1e-6) {
+      var t = ((PL.x - pig.pos[0]) * dx + (PL.z - pig.pos[2]) * dz) / L2;
+      if (t > 0 && t < 1) {
+        var ox = pig.pos[0] + dx * t - PL.x, oz = pig.pos[2] + dz * t - PL.z, od = Math.hypot(ox, oz), RR = PL.r + 0.075 * k;
+        if (od < RR) { if (od < 1e-4) { ox = -dz; oz = dx; od = Math.hypot(ox, oz); } out = [PL.x + ox / od * (RR + 0.05), PL.z + oz / od * (RR + 0.05)]; }
+      }
+    }
+    return out;
+  };
   W.others = function (pig) { var o = []; for (var i = 0; i < W.pigs.length; i++) if (W.pigs[i] !== pig) o.push(W.pigs[i]); return o; };
   W.anyFood = function () { return W.foods.length > 0 || !!W.giant; };
 
@@ -213,7 +247,7 @@
   };
   W.biteLeaf = function (pig, cell) {
     var gi = W.giant, m = pig.mouthWorld(), f = pig.fwd();
-    var uv = worldToGiant(gi, [m[0] + f[0] * 0.006, 0, m[2] + f[1] * 0.006]), r = 0.0205 * (pig.scale / 0.27);
+    var uv = worldToGiant(gi, [m[0] + f[0] * 0.006, 0, m[2] + f[1] * 0.006]), r = 0.0225 * (pig.scale / 0.27);
     Sc.biteGiant(gi.mask, uv[0], uv[1], r / gi.L, r / gi.Wd);
     gi.flutter = 0.012; pig.fat = Math.min(0.2, pig.fat + 0.0035);
     if (A.Audio) A.Audio.crunch('leaf', pig.pan());
@@ -274,7 +308,7 @@
           var ex = Math.abs(tl[0]) - (T.len / 2 + r * 0.6), ez = Math.abs(tl[1]) - (T.hw + 0.014 + r * 0.8);
           if (ex < 0 && ez < 0) {
             var du = 0, dv = 0;
-            if (ex > ez) du = (tl[0] > 0 ? -ex : ex) * 0.5; else dv = (tl[1] > 0 ? -ez : ez) * 0.5;
+            if (Math.abs(tl[0]) > T.len / 2 - 0.01) du = (tl[0] > 0 ? -ex : ex) * 0.6; else dv = (tl[1] > 0 ? -ez : ez) * 0.6;
             p.pos[0] += T.ax[0] * du - T.ax[1] * dv; p.pos[2] += T.ax[1] * du + T.ax[0] * dv;
           }
         }

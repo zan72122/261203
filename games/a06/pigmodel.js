@@ -270,7 +270,7 @@
       var ci = (lo / NPc) | 0, cj = lo % NPc;
       var x = -XE + (2 * XE) * (ci + rnd()) / NXc, phi = ((cj + rnd()) / NPc) * Math.PI * 2;
       surfN(x, phi, P, N, T);
-      if (N[1] < -0.6 && P[1] < 0.035) continue;          // belly on the floor
+      if (N[1] < -0.6 && P[1] < 0.035 && P[0] < -0.12) continue;   // hind belly sits on the floor; chest shows when it stands up
       var de = Math.min(Math.hypot(P[0] - eyeL[0], P[1] - eyeL[1], P[2] - eyeL[2]), Math.hypot(P[0] - eyeRt[0], P[1] - eyeRt[1], P[2] - eyeRt[2]));
       if (de < EYE_R * 0.98) continue;
       var r1 = rnd(), r2 = rnd(), r3 = rnd();
@@ -295,7 +295,7 @@
         fx = fx / fl * (1 - mixr) + rx / Math.max(rw, 0.3) * mixr;
         fy = fy / fl * (1 - mixr) + ry / Math.max(rw, 0.3) * mixr;
         fz = fz / fl * (1 - mixr) + rz / Math.max(rw, 0.3) * mixr;
-        lean = U.lerp(lean, spec.lean + 0.5, mixr);
+        lean = U.lerp(lean, spec.lean + 0.14, mixr);
         L *= 1 + 0.25 * mixr;
       }
       // tangent-plane basis for jitter

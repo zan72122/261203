@@ -182,7 +182,7 @@
     '  if (dot(N, V) < 0.0) N = -N;',
     '  float vein = m.r;',
     '  float nn = fbm(vUV * 26.0);',
-    '  vec3 alb = mix(uLeafA, uLeafB, clamp(vein * 0.9 + smoothstep(0.35, 0.0, vUV.x) * 0.55 + (nn - 0.5) * 0.25, 0.0, 1.0));',
+    '  vec3 alb = mix(uLeafA, uLeafB, clamp(vein * 0.62 + smoothstep(0.4, 0.0, vUV.x) * 0.5 + (nn - 0.5) * 0.3 + (1.0 - abs(vUV.y - 0.5) * 2.0) * 0.12, 0.0, 1.0));',
     '  float rim = smoothstep(0.86, 0.5, m.a) + smoothstep(0.03, 0.0, min(vUV.x - uCut.x - jag, uCut.y + jag - vUV.x));',
     '  alb = mix(alb, uLeafB * 1.15, clamp(rim, 0.0, 1.0) * 0.7);',
     '  float ndl = dot(N, uSunDir);',
@@ -289,7 +289,7 @@
 
   // layout (world metres)
   Sc.mat = [0.62, 0.42, -0.82, 0.07];
-  Sc.tunnel = { x: -0.15, z: -0.56, yaw: -0.6, len: 0.3, hw: 0.084, h: 0.126 };
+  Sc.tunnel = { x: -0.07, z: -0.6, yaw: -0.6, len: 0.3, hw: 0.084, h: 0.126 };
   Sc.tunnel.ax = [Math.cos(Sc.tunnel.yaw), -Math.sin(Sc.tunnel.yaw)];
   // world xz -> tunnel-local (u along the axis, v across)
   Sc.tunnel.local = function (x, z) { var T = Sc.tunnel, dx = x - T.x, dz = z - T.z; return [dx * T.ax[0] + dz * T.ax[1], -dx * T.ax[1] + dz * T.ax[0]]; };
@@ -309,6 +309,14 @@
         var c = end ? cut : bark, v = tint * (end ? 0.75 + 0.25 * Math.cos(rr / r * 9) : 0.9 + 0.2 * Math.sin(an * 3 + x * 60));
         return [c[0] * v, c[1] * v, c[2] * v];
       }, m);
+    }
+    for (var q = 0; q < mb.p.length; q += 3) {
+      var py = mb.p[q + 1] - 0.03, pz = mb.p[q + 2], pl = Math.hypot(py, pz) || 1;
+      var inward = -(mb.n[q + 1] * py + mb.n[q + 2] * pz) / pl;
+      var deep = 1 - Math.pow(Math.abs(mb.p[q]) / (T.len / 2), 3) * 0.5;
+      var dk = 1 - 0.86 * U.smooth(-0.15, 0.55, inward) * deep;
+      if (Math.abs(mb.n[q]) > 0.9) dk = 0.9;
+      mb.c[q] *= dk; mb.c[q + 1] *= dk; mb.c[q + 2] *= dk;
     }
     return mb.gpu();
   }
@@ -379,17 +387,17 @@
     g.globalCompositeOperation = 'source-atop';
     g.strokeStyle = '#f00'; g.lineCap = 'round';
     // midrib
-    g.lineWidth = size * 0.05; g.beginPath(); g.moveTo(0, size * 0.5); g.lineTo(size * 0.3, size * 0.5); g.stroke();
-    g.lineWidth = size * 0.028; g.beginPath(); g.moveTo(size * 0.25, size * 0.5); g.lineTo(size * 0.7, size * 0.5); g.stroke();
+    g.lineWidth = size * 0.04; g.beginPath(); g.moveTo(0, size * 0.5); g.lineTo(size * 0.3, size * 0.5); g.stroke();
+    g.lineWidth = size * 0.022; g.beginPath(); g.moveTo(size * 0.25, size * 0.5); g.lineTo(size * 0.7, size * 0.5); g.stroke();
     g.lineWidth = size * 0.012; g.beginPath(); g.moveTo(size * 0.65, size * 0.5); g.lineTo(size * 0.95, size * 0.5); g.stroke();
     for (i = 0; i < 9; i++) {
       var u0 = 0.06 + i * 0.095 + rnd() * 0.02;
       for (var s = -1; s <= 1; s += 2) {
-        g.lineWidth = size * (0.016 - i * 0.0011);
+        g.lineWidth = size * (0.011 - i * 0.0008);
         g.beginPath(); g.moveTo(u0 * size, size * 0.5);
         var ex = (u0 + 0.2 + rnd() * 0.06) * size, ey = (0.5 + s * (0.36 + rnd() * 0.1)) * size;
         g.quadraticCurveTo((u0 + 0.06) * size, (0.5 + s * 0.2) * size, ex, ey); g.stroke();
-        g.lineWidth = size * 0.006;
+        g.lineWidth = size * 0.004;
         g.beginPath(); g.moveTo((u0 + 0.07) * size, (0.5 + s * 0.13) * size); g.lineTo((u0 + 0.2) * size, (0.5 + s * 0.14) * size); g.stroke();
       }
     }

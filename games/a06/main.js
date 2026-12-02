@@ -12,7 +12,7 @@
   var C = PM.C, hairK = +qs.hair || 1;
   var specs = {
     mike: { coat: PM.coats.mike, n: Math.round(90000 * hairK), len: 0.085, lean: 0.42, width: 0.0024, curl: 0.3, droop: 0.25, seed: 11, skin: C.pink, lidL: C.red, lidR: C.black, earL: U.srgb(214, 150, 140), earR: U.srgb(70, 54, 52) },
-    abby: { coat: PM.coats.abby, n: Math.round(90000 * hairK), len: 0.11, lean: 0.6, width: 0.0026, curl: 0.2, droop: 0.4, seed: 23, skin: C.pink, lidL: C.gold, lidR: C.gold, earL: U.srgb(190, 128, 112), earR: U.srgb(190, 128, 112),
+    abby: { coat: PM.coats.abby, n: Math.round(90000 * hairK), len: 0.105, lean: 0.5, width: 0.0025, curl: 0.34, droop: 0.4, seed: 23, skin: C.pink, lidL: C.gold, lidR: C.gold, earL: U.srgb(190, 128, 112), earR: U.srgb(190, 128, 112),
       rosettes: [[-0.3, 0.37, 0.1, 0.085], [-0.3, 0.37, -0.1, 0.085], [-0.08, 0.37, 0.09, 0.08], [-0.08, 0.37, -0.09, 0.08], [0.1, 0.3, 0.14, 0.07], [0.1, 0.3, -0.14, 0.07], [-0.38, 0.2, 0.2, 0.08], [-0.38, 0.2, -0.2, 0.08], [0.25, 0.335, 0.0, 0.05]] },
     dutch: { coat: PM.coats.dutch, n: Math.round(80000 * hairK), len: 0.08, lean: 0.4, width: 0.0026, curl: 0.3, droop: 0.25, seed: 37, skin: C.pink, lidL: C.black, lidR: C.black, earL: U.srgb(60, 48, 46), earR: U.srgb(60, 48, 46), eyeScale: 1.08 }
   };
@@ -28,6 +28,7 @@
     W.pigs.push(new A.Pig({ gpu: R.buildPig(specs[c.k]), name: c.k, idx: W.pigs.length, x: c.x, z: c.z, yaw: qs.yaw !== undefined ? +qs.yaw : c.yaw, scale: c.scale, voice: c.voice }));
   }
   if (qs.giant) W.nextGiant = +qs.giant;
+  if (qs.notunnel) W.tunnelShow = -1;
 
   // ---------- input ----------
   var ptrs = {};
@@ -82,7 +83,12 @@
       for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p.state !== 'idle' && p.state !== 'goto') continue; var d = Math.hypot(p.pos[0] - tp[0], p.pos[2] - tp[1]); if (d < bd) { bd = d; best = p; } }
       if (best) { best.setState('goto'); best.target = tp; best.nap = 0; if (best.callCool <= 0 && Math.random() < 0.5) best.putt(W, 2); }
       for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p !== best && p.state === 'idle' && p.sub !== 'nap') { p.sub = 'sit'; p.subT = 1.2; p.lookPt = [tp[0], 0.02, tp[1]]; } }
+      return;
     }
+    // anywhere else: ears prick up and somebody answers
+    var who = W.pigs[(Math.random() * W.pigs.length) | 0];
+    for (i = 0; i < W.pigs.length; i++) W.pigs[i].earFlick = [1, 1];
+    if (who.callCool <= 0 && !who.call) { if (who.state === 'idle') { who.sub = 'sit'; who.subT = 1.2; who.lookPt = W.camPt; } who.putt(W, 3); }
   }
   function move(id, x, y) {
     var pt = ptrs[id]; if (!pt) return;
@@ -138,6 +144,8 @@
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('resize', function () { R.resize(); });
+  canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+  canvas.addEventListener('webglcontextrestored', function () { location.reload(); });
 
   // held vegetables follow the finger
   function updateHeld(dt) {
