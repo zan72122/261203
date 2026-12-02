@@ -1,6 +1,6 @@
 # a08 フクロモモンガのお世話ゲーム — PROGRESS
 
-updated: 2026-12-02T20:52:00Z
+updated: 2026-12-02T20:25:00Z
 done:
 - Phase 0 完了（外部素材不要を確認、phase0-ok push 済み）
 - 自作 WebGL 描画の土台（js/m.js 数学, js/gl.js 生WebGLラッパ, js/shaders.js GLSL）
