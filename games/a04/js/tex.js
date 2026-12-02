@@ -323,9 +323,9 @@
     const c = mk(W, H), g = c.getContext('2d');
     const rnd = A.rng(99);
     const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, 'rgb(48,74,92)'); gr.addColorStop(0.14, 'rgb(74,108,124)'); gr.addColorStop(0.22, 'rgb(176,196,204)');
-    gr.addColorStop(0.36, 'rgb(226,232,236)'); gr.addColorStop(0.5, 'rgb(246,246,244)');
-    gr.addColorStop(0.64, 'rgb(226,232,236)'); gr.addColorStop(0.78, 'rgb(176,196,204)'); gr.addColorStop(0.86, 'rgb(74,108,124)'); gr.addColorStop(1, 'rgb(48,74,92)');
+    gr.addColorStop(0, 'rgb(26,44,62)'); gr.addColorStop(0.14, 'rgb(44,74,96)'); gr.addColorStop(0.24, 'rgb(112,144,164)');
+    gr.addColorStop(0.38, 'rgb(170,192,204)'); gr.addColorStop(0.5, 'rgb(222,228,228)');
+    gr.addColorStop(0.62, 'rgb(170,192,204)'); gr.addColorStop(0.76, 'rgb(112,144,164)'); gr.addColorStop(0.86, 'rgb(44,74,96)'); gr.addColorStop(1, 'rgb(26,44,62)');
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
     // うろこ
     for (let y = 0; y < H; y += 5) for (let x = 44 + ((y / 5) & 1) * 3; x < W - 30; x += 6) {

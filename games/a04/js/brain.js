@@ -81,7 +81,7 @@
     }
   };
   PP.poseStand = function (snap) { this.setT({ pitch: 0, curl: -0.12, neckExt: 1, squash: 0, tailAng: -2.25, fa: [0.27, 0.27], fb: [0, 0], fc: [0.12, 0.12], fd: [0, 0], ff: [0, 0] }, snap); };
-  PP.poseProne = function (snap) { this.setT({ pitch: 0, curl: 0.0, neckExt: 1.0, squash: 1, tailAng: -2.9, fa: [0.95, 0.95], fb: [0, 0], fc: [0.75, 0.75], fd: [0, 0], ff: [0, 0] }, snap); };
+  PP.poseProne = function (snap) { this.setT({ pitch: 0, curl: 0.0, neckExt: 1.0, squash: 1, tailAng: -2.9, fa: [0.78, 0.78], fb: [0, 0], fc: [0.5, 0.5], fd: [0, 0], ff: [0, 0] }, snap); };
   PP.poseSwim = function (snap) { this.setT({ pitch: 0, curl: 0.0, neckExt: 1.08, squash: 0, tailAng: -3.05, fa: [1.3, 1.3], fb: [0, 0], fc: [0.1, 0.1], fd: [0, 0], ff: [0, 0] }, snap); };
 
   PP.fwd = function (o) { o[0] = Math.sin(this.yaw); o[1] = 0; o[2] = Math.cos(this.yaw); return o; };
@@ -127,7 +127,7 @@
   };
   PP.landTarget = function () { // 陸の適当な行き先
     const p = [this.x + rr(-0.9, 0.9), this.z + rr(-0.7, 0.7)];
-    if (this.mode !== 'land') { p[0] = rr(-2.2, 0.3); p[1] = rr(-2.6, -1.7); }
+    if (this.mode !== 'land') { p[0] = rr(-1.4, 0.3); p[1] = rr(-2.6, -1.7); }
     p[0] = clamp(p[0], -2.5, 0.5); p[1] = clamp(p[1], -3.3, -1.5);
     return T.clampLand(p);
   };
@@ -143,7 +143,7 @@
     if (this.mode !== 'land') { this.plan = [{ type: 'wait', dur: 0.3 }]; return; }
     const r = rnd();
     if (T.h(this.x, this.z) > 0.5) { // 坂の上にいる: 腹すべりで下りる
-      const ex = clamp(this.x + rr(0.2, 1.3), -2.3, 0.3);
+      const ex = clamp(this.x + rr(0.6, 1.6), -1.0, 0.3);
       if (rnd() < 0.5 && W.countWater() < 2 && (this.id !== 0 || W.shows > 0)) this.plan = [{ type: 'slide', x: ex, z: T.shoreZ(ex) + 0.55, v0: 0.8 }, { type: 'cruise', dur: rr(8, 14) }];
       else this.plan = [{ type: 'slide', x: ex, z: T.shoreZ(ex) - 0.8, v0: 0.8 }];
       return;
@@ -165,14 +165,14 @@
   };
   PP.bridgeToLand = function (x, z) {
     if (this.mode === 'swim') {
-      if (rnd() < 0.5) this.plan.unshift({ type: 'leap', x, z, h: rr(0.42, 0.62) });
+      if (rnd() < 0.5) this.plan.unshift({ type: 'leap', x, z, h: rr(0.3, 0.42) });
       else this.plan.unshift({ type: 'wade', x, z });
     } else if (this.mode === 'prone') this.plan.unshift({ type: 'stand' });
     else this.plan.unshift({ type: 'wait', dur: 0.1 });
   };
   PP.bridgeToWater = function (pt) {
     if (this.mode === 'land' || this.mode === 'prone') {
-      const ex = clamp(this.x + (pt[0] - this.x) * 0.35, -2.5, 0.45);
+      const ex = clamp(this.x + (pt[0] - this.x) * 0.35, -1.0, 0.45);
       const ez = T.shoreZ(ex) + 0.5;
       if (this.mode === 'prone' || T.dLand(this.x, this.z) > 0.55) this.plan.unshift({ type: 'slide', x: ex, z: ez });
       else this.plan.unshift({ type: 'wadeIn', x: ex, z: ez });
@@ -292,6 +292,16 @@
     if (o.brake && sp < 0.08) { v[0] = 0; v[2] = 0; }
     this.x += v[0] * dt; this.z += v[2] * dt;
     this.speed = sp;
+    if (o.W) { // 立っている仲間はすべってくるペンギンをよける
+      for (const q of o.W.penguins) {
+        if (q === this || q.mode !== 'land' || q.lock) continue;
+        const qx = q.x - (this.x + v[0] * 0.25), qz = q.z - (this.z + v[2] * 0.25), qd = Math.hypot(qx, qz);
+        if (qd < 0.5 && qd > 1e-4) {
+          const nx2 = q.x + (qx / qd) * (0.5 - qd), nz2 = q.z + (qz / qd) * (0.5 - qd);
+          if (T.dLand(nx2, nz2) > 0.16) { q.x = nx2; q.z = nz2; }
+        }
+      }
+    }
     // 雪けむりと跡
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const gy = T.h(this.x, this.z);
@@ -356,7 +366,7 @@
     const ang = rotTowards(nd, cur, des, maxTurn);
     // 横へ曲がる速さから体を傾ける
     const turnY = (cur[2] * nd[0] - cur[0] * nd[2]) / Math.max(dt, 1e-3);
-    this.bank = damp(this.bank, clamp(-turnY * 0.3, -1.0, 1.0), 5, dt);
+    this.bank = damp(this.bank, clamp(-turnY * 0.3, -1.0, 1.0) * (o.calm ? 0.25 : 1), 5, dt);
     const tsp = speed * (0.55 + 0.45 * clamp(Math.cos(ang), 0, 1));
     sp = damp(sp, tsp, o.accel || 2.4, dt);
     // 羽ばたきの拍で少し伸び縮みする
@@ -367,7 +377,7 @@
     if (this.glideT <= 0) { this.glide = this.glide > 0 ? 0 : rr(0.5, 1.1); this.glideT = this.glide > 0 ? this.glide : rr(1.6, 4.5); }
     const gl = (this.glide > 0 && sp > 0.5 && speed < 2.5) ? 1 : 0;
     this.glideK = damp(this.glideK || 0, gl, 6, dt);
-    const amp = (0.26 + 0.5 * effort) * (1 - 0.85 * this.glideK);
+    const amp = (0.26 + 0.5 * effort) * (1 - 0.85 * this.glideK) * (o.calm ? 0.35 : 1);
     const sph = Math.sin(this.strokePh), cph = Math.cos(this.strokePh);
     const a = this.add;
     a.fb[0] += amp * sph; a.fb[1] += amp * sph;
@@ -645,7 +655,7 @@
     }
     const into = T.h(s.x, s.z) < 0;
     const dd = Math.hypot(s.x - this.x, s.z - this.z);
-    const d = this.proneCtl(dt, s.x, s.z, { cruise: s.v || 1.15, push: s.push || 2.3, steer: s.steer, brake: !into && dd < 0.45 });
+    const d = this.proneCtl(dt, s.x, s.z, { cruise: s.v || 1.15, push: s.push || 2.3, steer: s.steer, brake: !into && dd < 0.45, W });
     if (this.mode === 'swim') return true;
     this.lookPt = null;
     if (!into && d < 0.3 && this.speed < 0.3) { this.plan.splice(1, 0, { type: 'stand' }); return true; }
@@ -690,9 +700,13 @@
     if (this.mode === 'land' || this.mode === 'prone') { this.bridgeToWater(s.pts[0]); return false; }
     if (this.mode !== 'swim') return false;
     s.i = s.i || 0;
-    const d = this.swimCtl(dt, s.pts[s.i], s.v || 1.3, s);
+    const d = this.swimCtl(dt, s.pts[s.i], s.pts[s.i][3] || s.v || 1.3, s);
     this.lookPt = null;
-    if (d < (s.r || 0.32)) { s.i++; if (s.i >= s.pts.length) return true; }
+    if (d < (s.r || 0.32)) {
+      s.i++;
+      if (s.i === s.rollAt) { this.bankSpin = TAU; this.airFilm = 1; if (Au()) Au().chirp(this.size); }
+      if (s.i >= s.pts.length) return true;
+    }
     return s.t > 30;
   };
   PP.do_cruise = function (dt, s, W) {
@@ -707,13 +721,14 @@
     if (s.float > 0) {
       s.float -= dt;
       const d = Math.hypot(s.pt[0] - this.c3[0], s.pt[2] - this.c3[2]);
-      this.swimCtl(dt, s.pt, d > 0.25 ? 0.5 : 0.07, { surfaceOK: true, turn: 1.6 });
+      this.swimCtl(dt, s.pt, d > 0.25 ? 0.5 : 0.07, { surfaceOK: true, turn: 1.6, calm: true });
       this.c3[1] = Math.min(this.c3[1], -0.07);
       this.gaze(dt, W);
-      this.tg.neckExt = 1.1;
+      this.tg.neckExt = 1.1; this.tg.fa[0] = this.tg.fa[1] = 0.55;
       if (s.float <= 0) s.reach = true;
     } else {
       const d = this.swimCtl(dt, s.pt, s.v, {});
+      this.tg.fa[0] = this.tg.fa[1] = 1.3;
       this.lookPt = this.c3[2] > -0.9 && this.speed < 1.8 ? VIEW : null;
       if (d < 0.35) s.reach = true;
     }
@@ -775,13 +790,13 @@
   };
   // 浅瀬から歩いて上がる
   PP.in_wade = function (s) {
-    const lx = clamp(s.x, -2.6, 0.4);
+    const lx = clamp(s.x, -1.05, 0.4);
     s.W = [lx, -0.1, T.shoreZ(lx) + 0.2];
   };
   PP.do_wade = function (dt, s, W) {
     if (this.mode === 'land') return true;
     if (this.mode !== 'swim') return false;
-    const d = this.swimCtl(dt, s.W, 1.1, { surfaceOK: true, noFloor: true });
+    const d = this.swimCtl(dt, s.W, 1.1, { surfaceOK: true, noFloor: true, calm: true });
     this.c3[1] = Math.min(this.c3[1], -0.07);
     if (s.t > 12 && T.h(this.c3[0], this.c3[2]) < -0.4) { // たどり着けない: 飛び出して上がる
       this.plan[0] = { type: 'leap', x: s.x, z: s.z, h: 0.5 };
@@ -800,7 +815,7 @@
   };
   // 水中から勢いをつけて飛び出し、岸に着地する
   PP.in_leap = function (s) {
-    const lx = clamp(s.x, -2.5, 0.35), lz = T.shoreZ(lx) - (s.back || 0.62);
+    const lx = clamp(s.x, -1.0, 0.35), lz = T.shoreZ(lx) - (s.back || 0.62);
     let ex = lx + clamp((this.c3[0] - lx) * 0.3, -0.4, 0.4), ez = T.shoreZ(lx) + 0.45;
     while (T.h(ex, ez) > -0.36 && ez < -0.3) ez += 0.05;
     const gy = T.h(lx, lz), endY = gy + 0.254 * this.size;

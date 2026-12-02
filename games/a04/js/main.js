@@ -7,7 +7,7 @@
   const T = A.Terrain, R = A.Render, FX = A.FX, Trail = A.Trail, M = A.M;
   const TAU = A.TAU, G = 9.8, rnd = Math.random;
   const rr = (a, b) => a + (b - a) * rnd();
-  const FISH_S = 1.25, MAX_FISH = 10;
+  const FISH_S = 1.5, MAX_FISH = 10;
 
   const canvas = document.getElementById('c');
   const qs = new URLSearchParams(location.search);
@@ -29,7 +29,7 @@
 
   // ---------- 世界
   function makeWorld() {
-    const bucket = { x: -1.5, z: -2.3 };
+    const bucket = { x: 0.2, z: -2.5 };
     bucket.y = T.h(bucket.x, bucket.z) - 0.012;
     W = {
       t: 0, penguins: [], fish: [], bucket, props: [],
@@ -38,8 +38,8 @@
     };
     W.claimFish = claimFish; W.onEat = onEat; W.countWater = countWater; W.randomWater = randomWater;
     W.penguins.push(new A.Penguin(0, { x: -0.5, z: -2.0, yaw: 0.3, size: 1.0 }));
-    W.penguins.push(new A.Penguin(1, { x: -2.1, z: -2.65, yaw: 0.9, size: 0.93 }));
-    W.penguins.push(new A.Penguin(2, { mode: 'swim', x: 1.4, y: -0.42, z: -0.7, yaw: -1.57, size: 1.05 }));
+    W.penguins.push(new A.Penguin(1, { x: -1.0, z: -2.9, yaw: 0.5, size: 0.93 }));
+    W.penguins.push(new A.Penguin(2, { mode: 'swim', x: 1.3, y: -0.4, z: -1.5, yaw: -0.6, size: 1.05 }));
     for (const p of W.penguins) views.push({ buf: p.buf, wet: 0, puff: 0, blink: 0, groundY: 0, blob: p.blob });
     // バケツと取っ手、中の魚
     const bm = M.create();
@@ -60,21 +60,32 @@
   function countWater() { let n = 0; for (const p of W.penguins) if (p.mode !== 'land' && p.mode !== 'prone') n++; return n; }
   function randomWater() {
     let p;
-    if (rnd() < 0.68) p = [rr(-2.6, 2.7), rr(-0.75, -0.2), rr(-1.0, -0.4)];
-    else p = [rr(1.25, 2.7), rr(-0.8, -0.2), rr(-3.8, -1.3)];
+    // ほとんどはガラスごしに見える範囲。ときどき画面の外まで泳いで、また戻ってくる
+    const wide = rnd() < 0.22 ? 2.3 : 1.0;
+    if (rnd() < 0.62) p = [rr(-1.05, 1.05) * wide, rr(-0.6, -0.2), rr(-1.0, -0.45)];
+    else { const z = rr(-3.6, -1.5); p = [rr(1.15, Math.max(1.4, T.visX(z))), rr(-0.7, -0.2), z]; }
     return T.clampWater(p);
   }
+  function fishScore(p, f) {
+    if (f.water && p.id === 0 && D.shows === 0 && W.t > 8) return 1e9;   // 最初の見せ場の主役は陸で待つ
+    const tx = f.state === 'fly' ? f.tgt[0] : f.pos[0], tz = f.state === 'fly' ? f.tgt[2] : f.pos[2];
+    const onLand = p.mode === 'land' || p.mode === 'prone';
+    const px = onLand ? p.x : p.c3[0], pz = onLand ? p.z : p.c3[2];
+    let s = Math.hypot(tx - px, tz - pz);
+    if (f.water && onLand) s += 1.4;
+    if (!f.water && !onLand) s += 1.4;
+    return s;
+  }
+  // いちばん近くにいる手のあいたペンギンが取りに行く
   function claimFish(p) {
-    let best = null, bs = 1e9;
+    let best = null, bs = 1e8;
     for (const f of W.fish) {
       if (f.claim || f.state === 'held' || f.state === 'eaten') continue;
-      const tx = f.state === 'fly' ? f.tgt[0] : f.pos[0], tz = f.state === 'fly' ? f.tgt[2] : f.pos[2];
-      const px = p.mode === 'land' || p.mode === 'prone' ? p.x : p.c3[0], pz = p.mode === 'land' || p.mode === 'prone' ? p.z : p.c3[2];
-      let s = Math.hypot(tx - px, tz - pz);
-      const onLand = p.mode === 'land' || p.mode === 'prone';
-      if (f.water && onLand) s += 1.4;
-      if (!f.water && !onLand) s += 1.4;
-      if (s < bs) { bs = s; best = f; }
+      const s = fishScore(p, f);
+      if (s >= bs) continue;
+      let nearer = false;
+      for (const o of W.penguins) if (o !== p && !o.busy() && fishScore(o, f) < s - 0.01) { nearer = true; break; }
+      if (!nearer) { bs = s; best = f; }
     }
     return best;
   }
@@ -181,18 +192,18 @@
   }
 
   // ---------- 見せ場: よちよち登る → 腹すべり → 飛びこむ → 水中飛行 → 飛び出す
-  const D = { auto: [6.5, 12.5], nextShow: 16.5, shows: 0, fadeT: 0, bubT: 0, ripT: 2 };
+  const D = { auto: [6.0, 11.0], nextShow: 14.0, shows: 0, fadeT: 0, bubT: 0, ripT: 2 };
   function startShow(hero) {
     W.show = { hero, t0: W.t };
     D.shows++; W.shows = D.shows;
     hero.setPlan([
-      { type: 'walk', x: -2.12, z: -4.08, v: 0.47, r: 0.12 },
+      { type: 'walk', x: -2.12, z: -4.08, v: 0.52, r: 0.14 },
       { type: 'face', pt: [-1.55, -1.0] },
-      { type: 'act', name: 'peek', dur: 2.3 },
-      { type: 'slide', x: -1.45, z: -0.78, v: 1.3, push: 2.6, v0: 1.0, steer: 1.2 },
-      { type: 'swim', v: 3.5, r: 0.42, accel: 3.2, pts: [[-0.6, -0.5, -0.55], [0.9, -0.42, -0.5], [2.1, -0.65, -0.8], [2.35, -0.55, -1.9], [1.45, -0.38, -0.72], [0.1, -0.6, -0.5], [-1.2, -0.42, -0.55], [-2.2, -0.6, -0.7], [-1.0, -0.5, -0.55]] },
-      { type: 'roll', dur: 0.9 },
-      { type: 'leap', x: -0.75, h: 0.78, back: 0.7 },
+      { type: 'act', name: 'peek', dur: 2.0 },
+      { type: 'slide', x: -0.25, z: -0.82, v: 1.3, push: 2.6, v0: 1.0, steer: 1.2 },
+      // ガラスのすぐ前を右へ → 入り江をひとまわり → ガラスの前を左へ → 戻ってくる
+      { type: 'swim', v: 3.4, r: 0.4, accel: 3.2, rollAt: 6, pts: [[0.55, -0.42, -0.55], [1.3, -0.5, -1.5, 2.8], [1.65, -0.55, -2.7, 2.5], [2.25, -0.5, -3.45, 2.3], [1.8, -0.42, -2.4, 2.6], [1.25, -0.4, -1.35, 3.2], [0.45, -0.42, -0.5, 3.4], [-0.8, -0.42, -0.55, 3.2]] },
+      { type: 'leap', x: -0.4, h: 0.4, back: 0.72 },
       { type: 'act', name: 'shake', dur: 1.0 },
       { type: 'face', pt: [0, 1.2] },
       { type: 'act', name: 'celebrate', dur: 2.7 },
@@ -201,7 +212,7 @@
   function autoFish(i) {
     if (i === 0) {
       const h = W.penguins[0];
-      const p = h.mode === 'land' ? landSpot(h.x + 0.5, h.z + 0.42) : landSpot(-0.3, -1.75);
+      const p = h.mode === 'land' ? landSpot(h.x + 0.45, h.z + 0.38) : landSpot(-0.3, -1.75);
       throwFish(p[0], T.h(p[0], p[1]), p[1], false);
     } else throwFish(rr(-0.2, 0.5), 0, -0.72, true);
   }
@@ -465,6 +476,7 @@
     window.__a04 = {
       W, D, step(sec, h) { const n = Math.round(sec / (h || 1 / 60)); for (let i = 0; i < n; i++) step(h || 1 / 60); render(); return W.t; },
       render, pick, throwFish, startShow, tapPenguin, petPenguin,
+      tick(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { updatePointers(); step(1 / 60); } render(); return W.t; },
       stop() { running = false; }, go() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } },
     };
     if (!qs.get('manual')) { running = true; last = performance.now(); requestAnimationFrame(loop); }
