@@ -1214,15 +1214,17 @@ window.A05.boot = function () {
   }
 
   // ---- quality governor: never let the frame rate sag on the device ----
-  var quality = { fur: 1, grass: 1, level: 0, acc: 0, n: 0, hold: 2.5 };
+  var quality = { fur: 1, grass: 1, level: 0, acc: 0, n: 0, slow: 0, hold: 2.5 };
   function govern(rawDt) {
     if (qs.dt || qs.noq) return;
     if (quality.hold > 0) { quality.hold -= rawDt; return; }
-    quality.acc += rawDt; quality.n++;
+    // judge by the share of slow frames, so one hiccup (a tab switch, a GC pause) changes nothing
+    quality.acc += Math.min(rawDt, 0.1); quality.n++;
+    if (rawDt > 1 / 45) quality.slow++;
     if (quality.acc < 1.5) return;
-    var avg = quality.acc / quality.n;
-    quality.acc = 0; quality.n = 0;
-    if (avg > 1 / 43 && quality.level < 6) {
+    var slowShare = quality.slow / quality.n;
+    quality.acc = 0; quality.n = 0; quality.slow = 0;
+    if (slowShare > 0.6 && quality.level < 6) {
       quality.level++;
       switch (quality.level) {
         case 1: prCap = Math.min(prCap, 1.25); break;

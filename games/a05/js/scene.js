@@ -66,7 +66,12 @@
       made++;
     }
     this.nBlades = blades.length / 8;
-    this.bladeBuf = G.buffer(new Float32Array(blades));
+    // shuffled, so that drawing only the first part (on a slow device) thins the whole lawn evenly
+    var nB = this.nBlades, order = new Uint32Array(nB), packed = new Float32Array(nB * 8), q;
+    for (i = 0; i < nB; i++) order[i] = i;
+    for (i = nB - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); q = order[i]; order[i] = order[j]; order[j] = q; }
+    for (i = 0; i < nB; i++) for (q = 0; q < 8; q++) packed[i * 8 + q] = blades[order[i] * 8 + q];
+    this.bladeBuf = G.buffer(packed);
     this.bladeCorn = G.buffer(new Float32Array([0, -1, 0, 1, 0.5, -1, 0.5, 1, 1, 0]));
     this.bladeIdx = G.buffer(new Uint16Array([0, 1, 2, 1, 3, 2, 2, 3, 4]), gl.ELEMENT_ARRAY_BUFFER);
     this.grassFrac = 1;
@@ -160,7 +165,7 @@
     this.setTerrainUniforms(p);
     gl.uniform3fv(p.u.uFarCol, this.farCol);
     gl.uniform1f(p.u.uTime, env.time);
-    gl.uniform3f(p.u.uPx, env.projScale, env.minPx * 1.2, 1);
+    gl.uniform3f(p.u.uPx, env.projScale, env.minPx * 1.2, Math.min(1.7, 1 / Math.sqrt(Math.max(this.grassFrac, 0.2))));
     gl.uniform4fv(p.u.uWind, env.wind);
     gl.uniform4fv(p.u.uPress, this.press);
     G.bindAttribs(p, this.bladeCorn, [['aCorner', 2]]);

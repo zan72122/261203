@@ -489,7 +489,7 @@
     '  vec3 sd = normalize(mix(cross(T, V), fixedS, 0.35));',
     '  vec4 clip = uVP*vec4(P,1.0);',
     '  float dist = clip.w;',
-    '  float w = aPar.z*(1.0 + dist*0.004);',
+    '  float w = aPar.z*(1.0 + dist*0.004)*uPx.z;',
     '  w = max(w, uPx.y*clip.w/uPx.x)*(t < 0.5 ? 1.0 : 0.72);',
     '  P += sd*aCorner.y*w*0.5;',
     '  gl_Position = uVP*vec4(P,1.0);',
