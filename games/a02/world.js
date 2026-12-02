@@ -7,7 +7,7 @@
   const SH_SIZE = 2048;
   const SUN = M.norm([-0.60, 0.66, -0.40]);
   W.SUN = SUN;
-  W.DISH = { pos: [-0.98, 0, 1.02], r: 0.34 };
+  W.DISH = { pos: [-0.90, 0, 1.02], r: 0.34 };
   W.BALL_R = 0.135;
   let P = {}, B = {}, T = {}, F = {};
   let shadowM, lightVP;

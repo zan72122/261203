@@ -4,7 +4,7 @@
   const A = window.A02, M = A.M, Hog = A.Hog, W = A.World;
   const Sim = (A.Sim = {});
   const PI = Math.PI;
-  const ROAM = { x0: -1.25, x1: 1.4, z0: -1.2, z1: 0.66 };
+  const ROAM = { x0: -1.25, x1: 1.28, z0: -1.2, z1: 0.66 };
   const STAND_Y = 0.285, BALL_Y = 0.435, STANDOFF = 0.80, STRIDE = 0.21;
   const DISH = W.DISH;
   const SND = (n, a, b) => { if (A.Audio && A.Audio[n]) A.Audio[n](a, b); };
@@ -143,7 +143,11 @@
     if (p.role === 'treat') {
       const t = p.treat; t.held = false; t.vel = [0, 0, 0]; t.rest = false;
       const dd = Math.hypot(t.pos[0] - DISH.pos[0], t.pos[2] - DISH.pos[2]);
-      if (dd < DISH.r * 1.05 && !t.eating) {
+      if (t.eating) {
+        // let go while it was nibbling from the hand: it simply keeps the treat and goes on eating
+        if (H.mode === 'follow' && H.curl < 0.3) { H.food = t; setMode('seek'); H.sub = 3; H.st = 0.5; }
+        else t.eating = false;
+      } else if (dd < DISH.r * 1.05) {
         // just a tap on the dish: the treat hops out toward the hedgehog
         let dx = H.x - DISH.pos[0], dz = H.z - DISH.pos[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
         if (dz > 0.2) { dz = -0.2; }
@@ -169,7 +173,7 @@
   };
   function startle() {
     if (H.mode === 'ball' || H.mode === 'startle') return;
-    if (H.food) { H.food.eating = false; H.food = null; }
+    if (H.food) { H.food.eating = false; if (!H.food.held) H.food.rest = false; H.food = null; }
     H.chewing = false;
     setMode('startle'); H.vy = 1.5; SND('huff', 1);
     stats.curled++;
@@ -329,7 +333,7 @@
         if (H.st > 5.5) { H.sub = 2; H.st = 0; }
       } else if (H.sub === 2) {    // found it
         halt(dt); H.sniffTo = 1; H.pitchTo = -0.05;
-        if (t.type === 1 && H.st < 0.05 && !t.nosed) { t.nosed = true; const f = fwd(); t.vel = [f[0] * 0.35, 0.0, f[1] * 0.35]; t.rest = false; H.sub = 1; }
+        if (t.type === 1 && H.st < 0.05 && !t.nosed) { t.nosed = true; const f = fwd(); t.vel = [f[0] * 0.5, 0.0, f[1] * 0.5]; t.rest = false; H.sub = 1; }
         if (H.st > 0.55) { H.sub = 3; H.st = 0; t.eating = true; H.biteT = 0.25; }
       } else { eat(dt, t, false); }
     } else if (m === 'follow') {
@@ -337,12 +341,12 @@
       if (!ht && !fp) { if (nt) { H.food = nt; setMode('seek'); H.sub = 1; } else { setMode('wander'); H.sub = 2; H.pause = 'sniffAir'; H.pauseT = 1.2; } return; }
       const p = ht ? ht.pos : fp;
       H.look = [p[0], ht ? p[1] : 0.10, p[2]]; H.lookK = 1; H.sniffTo = 0.9;
-      const arrived = steer(dt, p[0], p[2], 0.72, STANDOFF - 0.02);
-      const mouth = Hog.mouthWorld(Sim.pose());
-      if (ht && Math.hypot(mouth[0] - p[0], mouth[2] - p[2]) < 0.24 && Math.abs(H.v) < 0.25) {
-        if (!ht.eating) { ht.eating = true; H.biteT = 0.3; }
-        H.food = ht; eat(dt, ht, true);
-      } else if (ht) { ht.eating = false; }
+      // stops with the nose just short of a treat in the fingers, sniffs it, then takes it
+      const arrived = steer(dt, p[0], p[2], 0.72, ht ? STANDOFF + 0.13 : STANDOFF - 0.02);
+      if (ht && arrived && Math.abs(H.v) < 0.25) {
+        H.handT = (H.handT || 0) + dt; H.sniffTo = 1;
+        if (H.handT > 0.5) { takeFromHand(ht); return; }
+      } else H.handT = 0;
       if (!ht && arrived) H.pitchTo = 0.06;
     } else if (m === 'dish') {
       if (heldTreat() || nearestTreat() || floorPointer()) { setMode('wander'); return; }
@@ -439,6 +443,11 @@
     else if (kind === 'look') { H.sniffTo = 0.4; H.look = [cam.at[0] * 0.5, 0.9, 3.2]; H.lookK = env; }
     else if (kind === 'yawn') { const y = M.smooth(0.2, 0.7, t) * M.smooth(T, T - 0.5, t); H.jawTo = y * 1.25; H.squintTo = y; H.pitchTo = 0.10 * y; H.look = [H.x + f[0] * 0.8, 0.5, H.z + f[1] * 0.8]; H.lookK = env; H.sniffTo = 0.05; }
   }
+  function takeFromHand(t) {
+    for (const k in pointers) if (pointers[k].treat === t) pointers[k].role = 'idle';
+    t.held = false; t.eating = true; t.rest = true; H.food = t; H.handT = 0; stats.dragged = true;
+    setMode('seek'); H.sub = 3; H.biteT = 0.3;
+  }
   function eat(dt, t, fromHand) {
     halt(dt); H.chewing = true; H.sniffTo = 0.25; H.lookK = 1; H.pitchTo = fromHand ? 0 : -0.03;
     H.biteT -= dt;
@@ -508,9 +517,9 @@
       t.vel[1] -= G * dt; t.pos[0] += t.vel[0] * dt; t.pos[1] += t.vel[1] * dt; t.pos[2] += t.vel[2] * dt;
       if (t.pos[1] <= h) {
         t.pos[1] = h;
-        if (t.vel[1] < -1.2) { t.vel[1] *= -0.28; SND('plop', 0.6); }
+        if (t.vel[1] < -1.2) { t.vel[1] *= -0.28; if (t.type === 1) { t.vel[0] *= 0.75; t.vel[2] *= 0.75; } SND('plop', 0.6); }
         else {
-          t.vel[1] = 0; const sp = Math.hypot(t.vel[0], t.vel[2]), fr = t.type === 1 ? 0.5 : 3.0, k = Math.max(0, sp - fr * dt) / (sp || 1);
+          t.vel[1] = 0; const sp = Math.hypot(t.vel[0], t.vel[2]), fr = t.type === 1 ? 1.0 : 3.0, k = Math.max(0, sp - fr * dt) / (sp || 1);
           if (t.type === 1 && sp > 0.01) { const d = sp * dt; t.q = M.qNorm(M.qMul(M.qAxis([t.vel[2] / sp, 0, -t.vel[0] / sp], d / 0.05), t.q)); }
           t.vel[0] *= k; t.vel[2] *= k; if (sp < 0.03) { t.rest = true; t.pos[0] = M.clamp(t.pos[0], ROAM.x0 - 0.3, ROAM.x1 + 0.4); t.pos[2] = M.clamp(t.pos[2], ROAM.z0 - 0.5, ROAM.z1 + 0.55); }
         }
@@ -609,7 +618,7 @@
     if (dragging) z = Math.min(z, cam.zoom); else cam.zoomTo = z;
     if (!dragging) cam.zoom = M.damp(cam.zoom, cam.zoomTo, cam.zoomTo > cam.zoom ? 2.2 : 0.9, dt);
     const e = cam.zoom * cam.zoom * (3 - 2 * cam.zoom);
-    const at = M.mix3([H.x * 0.22, 0.2, H.z * 0.18 - 0.02], [H.x, 0.27, H.z], e);
+    const at = M.mix3([H.x * 0.14 - 0.05, 0.2, H.z * 0.18 - 0.02], [H.x, 0.27, H.z], e);
     const kk = 1 - Math.exp(-(dragging ? 0.6 : 3.2) * dt);
     cam.at = M.mix3(cam.at, at, kk);
     Sim.time = time;
@@ -632,7 +641,7 @@
 
   Sim.camera = function (aspect) {
     const z = cam.zoom, e = z * z * (3 - 2 * z);
-    const dist = M.lerp(4.48, 2.95, e), pitch = M.lerp(0.353, 0.17, e);
+    const dist = M.lerp(4.62, 2.95, e), pitch = M.lerp(0.353, 0.17, e);
     const sway = [Math.sin(time * 0.37) * 0.012, Math.sin(time * 0.29 + 1) * 0.008];
     const eye = [cam.at[0] + sway[0], cam.at[1] + Math.sin(pitch) * dist + sway[1], cam.at[2] + Math.cos(pitch) * dist];
     // keep the same horizontal field on any screen shape
