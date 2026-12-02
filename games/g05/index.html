@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title></title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="bg-canvas"></canvas>
+    <canvas id="optics-canvas"></canvas>
+    <canvas id="fg-canvas"></canvas>
+
+    <div id="controls">
+      <button id="btn-undo" class="icon-btn" type="button">
+        <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 13 L7 18 L13 23"/>
+          <path d="M8 18 H21 C25.5 18 28.5 20.8 28.5 24.5 C28.5 27.5 26 29.5 23 29.5 H16"/>
+        </svg>
+      </button>
+      <button id="btn-clear" class="icon-btn" type="button">
+        <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="9" width="20" height="18" rx="3.5"/>
+          <path d="M14 14 L18 18 L14 22" opacity="0.0"/>
+          <path d="M22 13 L23.2 15.8 L26 17 L23.2 18.2 L22 21 L20.8 18.2 L18 17 L20.8 15.8 Z" fill="currentColor" stroke="none"/>
+          <circle cx="14" cy="21" r="1.6" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+      <button id="btn-sound" class="icon-btn" type="button">
+        <svg class="icon-on" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 15 H14 L20 10 V26 L14 21 H9 Z" fill="currentColor" fill-opacity="0.18"/>
+          <path d="M24 14 C25.8 15.8 25.8 20.2 24 22"/>
+          <path d="M27.2 11 C30.4 14.5 30.4 21.5 27.2 25"/>
+        </svg>
+        <svg class="icon-off" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 15 H14 L20 10 V26 L14 21 H9 Z" fill="currentColor" fill-opacity="0.12"/>
+          <path d="M24 14 L30 22"/>
+          <path d="M30 14 L24 22"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <script src="optics.js"></script>
+  <script src="scene.js"></script>
+  <script src="audio.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
