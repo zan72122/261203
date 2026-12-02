@@ -838,6 +838,18 @@
   PP.do_leap = function (dt, s, W) {
     if (this.mode === 'land' || this.mode === 'prone') return true;
     const p = this.c3, v = this.vel;
+    if (W) { // 陸にいる仲間は、とび上がってくるペンギンの着地場所をあける
+      for (const q of W.penguins) {
+        if (q === this || q.mode !== 'land') continue;
+        const qx = q.x - s.L[0], qz = q.z - s.L[2], qd = Math.hypot(qx, qz);
+        if (qd < 0.48) {
+          const k = Math.min(0.48 - qd, dt * (s.ph === 0 ? 0.7 : 1.3));
+          const ux = qd > 1e-4 ? qx / qd : 0.8, uz = qd > 1e-4 ? qz / qd : -0.6;
+          const nx2 = q.x + ux * k, nz2 = q.z + uz * k;
+          if (T.dLand(nx2, nz2) > 0.16) { q.x = nx2; q.z = nz2; }
+        }
+      }
+    }
     if (s.ph === 0) {
       const d = this.swimCtl(dt, s.S, 2.6, { noFloor: true });
       if (d < 0.28 || s.t > 6) { s.ph = 1; s.t1 = 0; }
