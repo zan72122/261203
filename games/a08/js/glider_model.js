@@ -562,7 +562,7 @@
         }
     }
     // membrane fur: u v side face | seed len (6 floats)
-    const MN = opts.memStrands || 30000;
+    const MN = opts.memStrands || 34000;
     const mfur = new Float32Array(MN * 6);
     const mr = rng(99);
     for (let i = 0; i < MN; i++) {

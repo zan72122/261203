@@ -76,7 +76,8 @@ vec3 memP(float u, float v, float side){
   vec3 Sx=uMem[o], E=uMem[o+1], W=uMem[o+2], H=uMem[o+3], K=uMem[o+4], A=uMem[o+5], Bm=uMem[o+6];
   vec3 f = mpoly(Sx,E,W,u), b = mpoly(H,K,A,u);
   vec3 inn = mbez(Sx,Bm,H,v);
-  vec3 mid = mix((W+A)*0.5, (Sx+H)*0.5, 0.30);
+  int si0 = side > 0.0 ? 0 : 1;
+  vec3 mid = mix((W+A)*0.5, (Sx+H)*0.5, 0.30 + 0.9*uMemPar[si0].x);
   vec3 outr = mbez(W, mid, A, v);
   vec3 p = mix(f,b,v) + mix(inn,outr,u) - mix(mix(Sx,H,v), mix(W,A,v), u);
   int si = side > 0.0 ? 0 : 1;
@@ -87,8 +88,8 @@ vec3 memP(float u, float v, float side){
   p += uMemUp[si]*par.y*bell;
   p += uMemUp[si]*par.z*edge*(sin(v*17.0 - par.w*31.0 + u*5.0)*0.22 + sin(v*9.0 + par.w*23.0)*0.15);
   // slack: drapes under gravity and gathers into soft folds along the flank
-  p.y -= par.x*(1.5*pow(bell,0.7) + 0.5*edge);
-  p += uMemUp[si]*par.x*u*(0.42*sin(v*25.0 + u*4.0) + 0.25*sin(v*11.0 + 1.7))*sin(3.14159*v);
+  p.y -= par.x*(0.9*pow(bell,0.7) + 0.3*edge);
+  p += uMemUp[si]*par.x*u*(0.22*sin(v*25.0 + u*4.0) + 0.16*sin(v*11.0 + 1.7))*sin(3.14159*v);
   return p;
 }
 `;
@@ -303,8 +304,8 @@ void main(){
   float top = step(0.0, dot(dn,Vd));
   vec3 N = dn*(top*2.0-1.0);
   float edge = smoothstep(0.80,0.93,vUV.x);
-  vec3 base = top > 0.5 ? mix(vec3(0.30,0.31,0.35), vec3(0.07,0.065,0.07), edge) : vec3(0.80,0.74,0.66);
-  base = lin(base)*0.55;
+  vec3 base = top > 0.5 ? mix(vec3(0.36,0.37,0.42), vec3(0.09,0.085,0.09), edge) : vec3(0.84,0.80,0.74);
+  base = lin(base)*0.7;
   vec3 Lv = uLampPos - vPos; float ld = length(Lv); vec3 L = Lv/ld; float att = lampAtt(ld);
   float nl = dot(N,L), nm = dot(N,uMoonDir);
   vec3 thru = vec3(0.9,0.5,0.4)*0.10;

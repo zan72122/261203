@@ -41,6 +41,7 @@
     G.attribs(this.pMemFur, this.mfurBuf, [{ name: 'aMF', size: 4, offset: 0 }, { name: 'aMG', size: 2, offset: 16 }], 24, 1);
     // skin mesh
     this.skinBuf = G.buffer(model.mesh.v);
+    G.bindVAO(null);
     this.skinIdx = G.buffer(model.mesh.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
     const skinLayout = [
       { name: 'aPos', size: 3, offset: 0 }, { name: 'aNrm', size: 3, offset: 12 }, { name: 'aCol', size: 3, offset: 24 },
@@ -57,6 +58,7 @@
     this.skinDVAO = mkSkinVAO(this.pSkinD);
     // membrane sheet
     this.memBuf = G.buffer(model.mem.v);
+    G.bindVAO(null);
     this.memIdx = G.buffer(model.mem.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
     const mkMemVAO = (prog) => {
       const v = G.createVAO();
@@ -82,6 +84,7 @@
         ei.push(a, a + 1, b, a + 1, b + 1, b);
       }
     this.eyeBuf = G.buffer(new Float32Array(ev));
+    G.bindVAO(null);
     this.eyeIdx = G.buffer(new Uint16Array(ei), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
     this.eyeN = ei.length;
     this.eyeVAO = G.createVAO();
