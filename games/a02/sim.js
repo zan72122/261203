@@ -46,8 +46,9 @@
     if (Sim._dish) return Sim._dish;
     const rnd = M.rng(5), out = [], c = DISH.pos;
     for (let i = 0; i < 9; i++) { const a = rnd() * 6.28, r = rnd() * 0.17; out.push({ type: 2, pos: [c[0] + Math.cos(a) * r, 0.045 + rnd() * 0.012, c[2] + Math.sin(a) * r], q: M.qAxis([0, 1, 0], rnd() * 6), scale: 1 }); }
-    out.push({ type: 0, pos: [c[0] - 0.10, 0.085, c[2] - 0.06], q: M.qMul(M.qAxis([0, 1, 0], 0.6), M.qAxis([1, 0, 0], 1.25)), scale: 1 });
-    out.push({ type: 0, pos: [c[0] + 0.09, 0.10, c[2] + 0.02], q: M.qMul(M.qAxis([0, 1, 0], 2.4), M.qAxis([1, 0, 0], 1.05)), scale: 1 });
+    const aq = (yaw, tilt) => M.qMul(M.qMul(M.qAxis([0, 1, 0], yaw), M.qAxis([0, 0, 1], 0.42 + tilt)), M.qAxis([1, 0, 0], -PI / 2));
+    out.push({ type: 0, pos: [c[0] - 0.09, 0.060, c[2] - 0.07], q: aq(1.2, 0.25), scale: 1 });
+    out.push({ type: 0, pos: [c[0] + 0.07, 0.075, c[2] - 0.02], q: aq(2.0, 0.45), scale: 1 });
     out.push({ type: 1, pos: [c[0] + 0.02, 0.085, c[2] + 0.14], q: M.qAxis([1, 0, 0], 0.5), scale: 1 });
     out.push({ type: 1, pos: [c[0] - 0.05, 0.09, c[2] + 0.10], q: M.qAxis([0, 0, 1], 0.9), scale: 1 });
     out.push({ type: 1, pos: [c[0] + 0.15, 0.08, c[2] - 0.10], q: M.qAxis([0, 0, 1], -0.4), scale: 1 });
@@ -142,7 +143,13 @@
     if (p.role === 'treat') {
       const t = p.treat; t.held = false; t.vel = [0, 0, 0]; t.rest = false;
       const dd = Math.hypot(t.pos[0] - DISH.pos[0], t.pos[2] - DISH.pos[2]);
-      if (dd < DISH.r * 0.9 && !t.eating) { t.gone = true; }
+      if (dd < DISH.r * 1.05 && !t.eating) {
+        // just a tap on the dish: the treat hops out toward the hedgehog
+        let dx = H.x - DISH.pos[0], dz = H.z - DISH.pos[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+        if (dz > 0.2) { dz = -0.2; }
+        const k = M.clamp((d - 1.0) * 0.9 + 1.9, 1.9, 3.0);
+        t.vel = [dx * k + M.rand(-0.2, 0.2), 4.6, dz * k + M.rand(-0.2, 0.2)]; stats.dragged = stats.dragged || stats.fed > 0;
+      }
     } else if (p.role === 'toy') {
       toy.grab = false; const v = p.vel || [0, 0], sp = Math.hypot(v[0], v[1]), k = sp > 3.2 ? 3.2 / sp : 1;
       toy.vel = [v[0] * k, 0, v[1] * k];
@@ -171,7 +178,7 @@
   Sim.startle = startle;
 
   function randTreatQ(type) {
-    if (type === 0) return M.qMul(M.qAxis([0, 1, 0], M.rand(0, 6.28)), M.qAxis([1, 0, 0], PI / 2 - 0.42));
+    if (type === 0) return M.qMul(M.qMul(M.qAxis([0, 1, 0], PI / 2 + M.rand(-0.7, 0.7)), M.qAxis([0, 0, 1], 0.42)), M.qAxis([1, 0, 0], -PI / 2));
     return M.qAxis(M.norm([M.rand(-1, 1), M.rand(-1, 1), M.rand(-1, 1)]), M.rand(0, 3));
   }
   function floorHit(ray, y) {
@@ -203,9 +210,11 @@
   }
   function moveBall(dx, dz) {
     const nx = M.clamp(H.x + dx, ROAM.x0 - 0.15, ROAM.x1 + 0.15), nz = M.clamp(H.z + dz, ROAM.z0 - 0.15, ROAM.z1 + 0.2);
-    dx = nx - H.x; dz = nz - H.z; const d = Math.hypot(dx, dz); if (d < 1e-5) return;
+    let ax = nx - DISH.pos[0], az = nz - DISH.pos[2]; const ad = Math.hypot(ax, az), ar = DISH.r + 0.44;
+    let px = nx, pz = nz; if (ad < ar && ad > 1e-4) { px = DISH.pos[0] + ax / ad * ar; pz = DISH.pos[2] + az / ad * ar; }
+    dx = px - H.x; dz = pz - H.z; const d = Math.hypot(dx, dz); if (d < 1e-5) return;
     H.ballQ = M.qNorm(M.qMul(M.qAxis([dz / d, 0, -dx / d], d / BALL_Y), H.ballQ));
-    H.x = nx; H.z = nz;
+    H.x += dx; H.z += dz;
   }
   function spinToy(dx, dz) {
     const d = Math.hypot(dx, dz); if (d < 1e-5) return;
@@ -288,8 +297,9 @@
       const ht = heldTreat(), fp = floorPointer(), nt = nearestTreat();
       if (nt) { H.food = nt; setMode('seek'); return; }
       if (ht || fp) { setMode('follow'); return; }
+      if (stats.toySniffed && time - stats.toySniffAt > 50) stats.toySniffed = false;
       if (toy.on && !stats.toySniffed && toy.rest && !toy.grab && stats.show >= 3) { setMode('toy'); return; }
-      if (time - lastInput > 6 && time - stats.selfFed > 34 && time > 5 && (!stats.toyEvent ? time < stats.toyAt - 12 : true)) { stats.selfFed = time; setMode('dish'); return; }
+      if (time - lastInput > 6 && time - stats.selfFed > 34 && time - (stats.lastFed || -99) > 16 && time > 9.5 && (!stats.toyEvent ? time < stats.toyAt - 12 : true)) { stats.selfFed = time; setMode('dish'); return; }
       if (H.sub === 0) {
         H.target = [M.rand(ROAM.x0 + 0.2, ROAM.x1 - 0.2), M.rand(ROAM.z0 + 0.2, ROAM.z1 - 0.15)];
         H.pause = ['sniffFloor', 'sniffAir', 'look', 'sniffFloor', 'yawn'][Math.floor(Math.random() * 4.6)];
@@ -316,7 +326,7 @@
         const wob = Math.sin(time * 5.5) * 0.10 * M.clamp(Math.hypot(t.pos[0] - H.x, t.pos[2] - H.z) - 0.9, 0, 1);
         const f = fwd();
         if (steer(dt, t.pos[0] - f[1] * wob, t.pos[2] + f[0] * wob, 0.66, STANDOFF)) { H.sub = 2; H.st = 0; }
-        if (H.st > 9) { H.sub = 2; H.st = 0; }
+        if (H.st > 5.5) { H.sub = 2; H.st = 0; }
       } else if (H.sub === 2) {    // found it
         halt(dt); H.sniffTo = 1; H.pitchTo = -0.05;
         if (t.type === 1 && H.st < 0.05 && !t.nosed) { t.nosed = true; const f = fwd(); t.vel = [f[0] * 0.35, 0.0, f[1] * 0.35]; t.rest = false; H.sub = 1; }
@@ -374,11 +384,15 @@
         H.curlTo = 1; const da = M.angDiff(H.yaw, H.yawTo);
         H.yaw += M.clamp(da * 6, -3.0, 3.0) * dt;
         if (Math.abs(da) < 0.12 || H.st > 1.0) { H.sub = 2; H.st = 0; SND('sniff'); }
-      } else {                     // nose first
+      } else if (H.sub === 2) {    // nose first
         H.curlTo = 0.62; H.pitchTo = 0.42; H.sniffTo = 1;
         const nt = nearestTreat() || heldTreat();
-        const hold = (stats.curled <= 1 ? 2.3 : 1.5) * (nt ? 0.7 : 1);
-        if (H.st > hold) { setMode('uncurl'); }
+        const hold = (stats.curled <= 1 ? 1.7 : 1.1) * (nt ? 0.7 : 1);
+        if (H.st > hold) { H.sub = 3; H.st = 0; }
+      } else {                     // then two eyes under the spiky fringe
+        H.curlTo = 0.40; H.pitchTo = 0.30; H.sniffTo = 0.9; H.hoodTo = 0.85;
+        if (toy.on) { H.look = toy.pos; H.lookK = 0.6; }
+        if (H.st > (stats.curled <= 1 ? 1.3 : 0.8)) { setMode('uncurl'); }
       }
     } else if (m === 'uncurl') {
       H.curlTo = 0; H.erectTo = H.mt < 1.4 ? 0.55 : 0.08; H.hoodTo = H.mt < 0.9 ? 0.7 : 0; H.sniffTo = 0.8;
@@ -395,7 +409,14 @@
       H.look = toy.pos; H.lookK = 1; H.sniffTo = 0.9;
       if (H.sub === 0) { if (steer(dt, toy.pos[0], toy.pos[2], 0.5, STANDOFF + 0.05) || H.st > 7) { H.sub = 1; H.st = 0; } }
       else if (H.sub === 1) { halt(dt); H.sniffTo = 1; if (H.st > 1.1) { H.sub = 2; H.st = 0; const f = fwd(); toy.vel = [f[0] * 0.75, 0, f[1] * 0.75]; toy.rest = false; SND('bounce', 0.25); } }
-      else { halt(dt); H.pitchTo = 0.08; if (H.st > 1.6) { stats.toySniffed = true; setMode('wander'); } }
+      else { halt(dt); H.pitchTo = 0.08; if (H.st > 1.6) { stats.toySniffed = true; stats.toySniffAt = time; setMode('wander'); } }
+    } else if (m === 'watch') {      // something is coming... freeze, ears up, nose working
+      H.look = [toy.pos[0], Math.min(toy.pos[1], 0.6), toy.pos[2]]; H.lookK = 1; H.sniffTo = 0.7; H.pitchTo = 0.06;
+      const da = M.angDiff(H.yaw, Math.atan2(-(toy.pos[2] - H.z), toy.pos[0] - H.x));
+      H.v = M.damp(H.v, 0, 9, dt); H.w = M.damp(H.w, Math.abs(da) > 0.5 ? M.clamp(da * 3.5, -2.4, 2.4) : 0, 8, dt);
+      const td = Math.hypot(toy.pos[0] - H.x, toy.pos[2] - H.z);
+      if (!toy.on) { setMode('wander'); return; }
+      if (td < 1.25 || toy.rest || H.mt > 4.5) { startle(); return; }
     } else if (m === 'petted') {
       halt(dt); H.splatTo = 1; H.squintTo = 0.9; H.erectTo = 0.0; H.sniffTo = 0.12;
       H.look = [H.x + fwd()[0], 0.12, H.z + fwd()[1]]; H.lookK = 0.6;
@@ -409,7 +430,7 @@
       if (H.mt < 0.05 && H.st < 0.05) SND('chirp');
       if (H.mt > 1.5) { H.wiggle = 0; setMode('wander'); }
     }
-    if (m !== 'ball' && m !== 'peek' && m !== 'startle' && m !== 'uncurl') { H.curlTo = 0; if (m !== 'petted') H.erectTo = 0.08; H.hoodTo = 0; }
+    if (m !== 'ball' && m !== 'peek' && m !== 'startle' && m !== 'uncurl') { H.curlTo = 0; if (m !== 'petted') H.erectTo = m === 'watch' ? 0.3 : 0.08; H.hoodTo = m === 'watch' ? 0.35 : 0; }
   }
   function pauseAnim(kind, t, T) {
     const env = M.smooth(0, 0.3, t) * M.smooth(T, T - 0.3, t), f = fwd();
@@ -419,17 +440,24 @@
     else if (kind === 'yawn') { const y = M.smooth(0.2, 0.7, t) * M.smooth(T, T - 0.5, t); H.jawTo = y * 1.25; H.squintTo = y; H.pitchTo = 0.10 * y; H.look = [H.x + f[0] * 0.8, 0.5, H.z + f[1] * 0.8]; H.lookK = env; H.sniffTo = 0.05; }
   }
   function eat(dt, t, fromHand) {
-    halt(dt); H.chewing = true; H.sniffTo = 0.25; H.look = t.pos; H.lookK = 1; H.pitchTo = fromHand ? 0 : -0.05;
+    halt(dt); H.chewing = true; H.sniffTo = 0.25; H.lookK = 1; H.pitchTo = fromHand ? 0 : -0.03;
     H.biteT -= dt;
-    const mouth = Hog.mouthWorld(Sim.pose());
-    if (!fromHand) { t.pos = M.mix3(t.pos, [mouth[0], Math.max(t.pos[1], 0.03), mouth[2]], 1 - Math.exp(-5 * dt)); t.rest = true; }
+    const mouth = Hog.mouthWorld(Sim.pose()), f = fwd();
+    if (fromHand) H.look = t.pos;
+    else {
+      // picks it up and munches with the head a little raised, the way they do
+      const lift = M.smooth(0.0, 0.5, H.st);
+      H.look = [H.x + f[0] * 0.95, M.lerp(0.02, 0.13, lift), H.z + f[1] * 0.95];
+      const hold = [mouth[0] + f[0] * 0.035, Math.max(mouth[1] - 0.012, 0.02), mouth[2] + f[1] * 0.035];
+      t.pos = M.mix3(t.pos, hold, 1 - Math.exp(-14 * dt)); t.rest = true;
+    }
     if (H.biteT <= 0) {
       H.biteT = 0.46; t.bites--; SND('crunch', t.type === 0 ? 1 : 0.6);
       t.scaleTo = Math.pow(Math.max(t.bites, 0) / t.max, 0.55);
       const col = t.type === 0 ? [0.95, 0.90, 0.68] : t.type === 1 ? [0.25, 0.20, 0.45] : [0.45, 0.28, 0.14];
       crumb(mouth, col, t.type === 0 ? 3 : 2);
       if (t.bites <= 0) {
-        t.gone = true; t.eating = false; H.food = null; stats.fed++; H.trust = Math.min(4, H.trust + 1);
+        t.gone = true; t.eating = false; H.food = null; stats.fed++; stats.lastFed = time; H.trust = Math.min(4, H.trust + 1);
         setMode('happy');
       }
     }
@@ -447,13 +475,13 @@
         toy.pos[0] += dx; toy.pos[1] += toy.vel[1] * dt; toy.pos[2] += dz;
         if (toy.pos[1] <= R) {
           toy.pos[1] = R;
-          if (toy.vel[1] < -0.9) { SND('bounce', Math.min(1, -toy.vel[1] / 5)); toy.vel[1] *= -0.66; toy.vel[0] *= 0.93; toy.vel[2] *= 0.93; toyThump(-toy.vel[1]); }
-          else { toy.vel[1] = 0; const sp = Math.hypot(toy.vel[0], toy.vel[2]), k = Math.max(0, sp - 0.9 * dt) / (sp || 1); toy.vel[0] *= k; toy.vel[2] *= k; if (sp < 0.02) toy.rest = true; }
+          if (toy.vel[1] < -0.9) { SND('bounce', Math.min(1, -toy.vel[1] / 5)); toy.vel[1] *= -0.66; toy.vel[0] *= 0.86; toy.vel[2] *= 0.86; toyThump(-toy.vel[1]); }
+          else { toy.vel[1] = 0; const sp = Math.hypot(toy.vel[0], toy.vel[2]), k = Math.max(0, sp - 1.5 * dt) / (sp || 1); toy.vel[0] *= k; toy.vel[2] *= k; if (sp < 0.02) toy.rest = true; }
           spinToy(dx, dz);
         } else spinToy(dx * 0.6, dz * 0.6);
         // soft unseen furniture
         if (toy.pos[0] < -1.75 && toy.vel[0] < 0) toy.vel[0] *= -0.5; if (toy.pos[0] > 1.8 && toy.vel[0] > 0 && stats.toyLanded) toy.vel[0] *= -0.5;
-        if (toy.pos[2] < -1.7 && toy.vel[2] < 0) toy.vel[2] *= -0.5; if (toy.pos[2] > 1.25 && toy.vel[2] > 0) toy.vel[2] *= -0.5;
+        if (toy.pos[2] < -1.9 && toy.vel[2] < 0) toy.vel[2] *= -0.5; if (toy.pos[2] > 1.25 && toy.vel[2] > 0) toy.vel[2] *= -0.5;
         // dish
         let ddx = toy.pos[0] - DISH.pos[0], ddz = toy.pos[2] - DISH.pos[2], dd = Math.hypot(ddx, ddz), rr = DISH.r + R * 0.8;
         if (dd < rr && toy.pos[1] < 0.3) { ddx /= dd; ddz /= dd; toy.pos[0] = DISH.pos[0] + ddx * rr; toy.pos[2] = DISH.pos[2] + ddz * rr; const vn = toy.vel[0] * ddx + toy.vel[2] * ddz; if (vn < 0) { toy.vel[0] -= 1.6 * vn * ddx; toy.vel[2] -= 1.6 * vn * ddz; SND('clink', Math.min(1, -vn)); } }
@@ -466,13 +494,17 @@
         if (vn < 0) { toy.vel[0] -= 1.4 * vn * hx; toy.vel[2] -= 1.4 * vn * hz; if (-vn > 0.5 && H.curl < 0.3) startle(); }
         toy.rest = false;
       }
-    } else if (toy.grab) { toy.vel = [0, 0, 0]; }
+    } else if (toy.grab) {
+      toy.vel = [0, 0, 0];
+      const hx = toy.pos[0] - H.x, hz = toy.pos[2] - H.z, hd = Math.hypot(hx, hz);
+      if (hd < 0.55 && H.curl < 0.3 && H.mode !== 'startle') startle();
+    }
     // treats
     for (const t of treats) {
       if (t.grow !== undefined && t.scale < 1 && !t.scaleTo) t.scale = Math.min(1, t.scale + dt * 7);
       if (t.scaleTo !== undefined) t.scale = M.damp(t.scale, t.scaleTo, 14, dt);
       if (t.held || t.eating || t.rest) continue;
-      const h = t.type === 0 ? 0.045 : t.type === 1 ? 0.047 : 0.024;
+      const h = t.type === 0 ? 0.012 : t.type === 1 ? 0.047 : 0.024;
       t.vel[1] -= G * dt; t.pos[0] += t.vel[0] * dt; t.pos[1] += t.vel[1] * dt; t.pos[2] += t.vel[2] * dt;
       if (t.pos[1] <= h) {
         t.pos[1] = h;
@@ -497,14 +529,27 @@
   function toyThump(v) {
     stats.toyLanded = true;
     const d = Math.hypot(toy.pos[0] - H.x, toy.pos[2] - H.z);
-    if (v > 1.6 && d < 2.6 && H.curl < 0.3 && H.mode !== 'startle') startle();
+    if (v > 1.0 && d < 1.9 && H.curl < 0.3 && H.mode !== 'startle') startle();
+  }
+  // free flight + bounce + roll of the toy alone: where does it come to rest?
+  function toyRestZ(z0, y0, vz) {
+    let z = z0, y = y0, vy = 0; const R = W.BALL_R, dt = 1 / 120;
+    for (let i = 0; i < 1500; i++) {
+      vy -= G * dt; z += vz * dt; y += vy * dt;
+      if (y <= R) { y = R; if (vy < -0.9) { vy *= -0.66; vz *= 0.86; } else { vy = 0; vz = Math.max(0, vz - 1.5 * dt); if (vz < 0.02) break; } }
+    }
+    return z;
   }
   function launchToy() {
     stats.toyEvent = true; toy.on = true; toy.rest = false; toy.grab = false; stats.toyLanded = false;
-    // aimed so the second bounce lands a little in front of the hedgehog
-    const tx = M.clamp(H.x + 0.75, -0.6, 1.2), tz = M.clamp(H.z + 0.35, -0.6, 0.7);
-    toy.pos = [2.75, 1.25, tz - 0.25];
-    toy.vel = [(tx - 2.75) / 0.62, 0.6, 0.25 / 0.62];
+    // it comes bouncing from the far end of the room, in full view, and rolls to a stop beside her
+    const side = H.x > 0.2 ? -1 : 1;
+    if (H.mode !== 'ball' && H.mode !== 'peek' && H.mode !== 'startle' && H.mode !== 'uncurl' && !H.chewing) setMode('watch');
+    const tx = H.x + side * 0.84, tz = Math.min(H.z + 0.25, 0.8), z0 = tz - 3.5, y0 = 1.25;
+    let lo = 1.0, hi = 9.0;
+    for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (toyRestZ(z0, y0, mid) < tz) lo = mid; else hi = mid; }
+    toy.pos = [tx - side * 0.12, y0, z0];
+    toy.vel = [side * 0.12 * 0.3, 0, (lo + hi) / 2];
   }
   Sim.launchToy = launchToy;
 
@@ -560,7 +605,7 @@
     let z = 0;
     if (H.mode === 'startle' || H.mode === 'ball' || H.mode === 'peek') z = stats.curled <= 1 ? 1 : 0.6;
     else if (H.mode === 'uncurl') z = stats.curled <= 1 ? 0.7 : 0.35;
-    else if (H.chewing || H.mode === 'happy' || H.mode === 'petted') z = 0.32;
+    else if (H.chewing || H.mode === 'happy' || H.mode === 'petted') z = 0.42;
     if (dragging) z = Math.min(z, cam.zoom); else cam.zoomTo = z;
     if (!dragging) cam.zoom = M.damp(cam.zoom, cam.zoomTo, cam.zoomTo > cam.zoom ? 2.2 : 0.9, dt);
     const e = cam.zoom * cam.zoom * (3 - 2 * cam.zoom);
@@ -587,7 +632,7 @@
 
   Sim.camera = function (aspect) {
     const z = cam.zoom, e = z * z * (3 - 2 * z);
-    const dist = M.lerp(4.48, 2.9, e), pitch = M.lerp(0.353, 0.29, e);
+    const dist = M.lerp(4.48, 2.95, e), pitch = M.lerp(0.353, 0.17, e);
     const sway = [Math.sin(time * 0.37) * 0.012, Math.sin(time * 0.29 + 1) * 0.008];
     const eye = [cam.at[0] + sway[0], cam.at[1] + Math.sin(pitch) * dist + sway[1], cam.at[2] + Math.cos(pitch) * dist];
     // keep the same horizontal field on any screen shape

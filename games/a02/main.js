@@ -29,9 +29,10 @@
     x.fillStyle = '#fff3e6'; rr(146, 170, 84, 78, 28, 0.1); x.fill();
     W.setHintTexture(c);
   })();
-  const hint = { alpha: 0, x: 0, y: 0, w: 0.075, t: -1, from: [0, 0], to: [0, 0], next: 4.2 };
+  const hint = { alpha: 0, x: 0, y: 0, w: 0.15, t: -1, from: [0, 0], to: [0, 0], next: 3.6 };
   function updateHint(dt, st, aspect) {
     const s = Sim.stats, H = Sim.H;
+    if (!W.VP) return null;
     if (hint.t < 0) {
       if (!s.dragged && s.fed === 0 && Sim.time > hint.next && Sim.idle() > 3.2 && H.curl < 0.1 && npointers === 0 && Sim.cam0()) {
         hint.t = 0;
@@ -70,6 +71,7 @@
     const d = Math.hypot(e.clientX - l[0], e.clientY - l[1]); l[0] = e.clientX; l[1] = e.clientY;
     Sim.pointerMove(e.pointerId, rayOf(e), d);
   });
+  ['pointerup', 'touchend', 'click'].forEach((n) => window.addEventListener(n, () => A.Audio.unlock(), { passive: true }));
   const up = (e) => { if (!lastXY[e.pointerId]) return; delete lastXY[e.pointerId]; npointers = Object.keys(lastXY).length; Sim.pointerUp(e.pointerId); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick', 'selectstart'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault(), { passive: false }));
@@ -84,6 +86,7 @@
     W.updateMotes(dt, Sim.time);
     const st = Sim.state(aspect);
     st.hint = updateHint(dt, st, aspect);
+    if (A.dbgCam) { st.cam = A.dbgCam(st); st.focus = M.len(M.sub(st.cam.eye, st.cam.at)); }
     W.render(st);
     A.st = st;
   }

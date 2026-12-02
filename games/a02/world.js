@@ -86,7 +86,7 @@
           const core = 0.13 * s;
           const rr = core + (r - core) * u;
           const p = [s * Math.cos(az) * rr, Math.cos(th) * r * 0.92 * (0.94 + 0.06 * u), s * Math.sin(az) * rr];
-          const n = [-Math.sin(az) * -sgn, 0, Math.cos(az) * sgn];
+          const n = [-Math.sin(az) * sgn, 0, Math.cos(az) * sgn];
           const edge = M.smooth(0.9, 1.0, u);
           return { p, n, c: M.mix3([0.985, 0.95, 0.76], [0.80, 0.14, 0.10], edge * 0.9).concat([0.12 * (1 - u)]) };
         }));
@@ -175,7 +175,7 @@
     });
     G.attribs([{ buf: B.floor, name: 'aPos', size: 3 }]); gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-    G.use(Hog.P.rigid.main); setCommon(); G.sets({ uJaw: 0, uSniff: 0, uJawHinge: [0, 0, 0], uLid: [2, -2, 0, 0], uTwo: 0 });
+    G.use(Hog.P.rigid.main); setCommon(); G.sets({ uJaw: 0, uSniff: 0, uJawHinge: [0, 0, 0], uLid: [0, 0, 0, 0], uTwo: 0 });
     drawProps(st);
 
     Hog.draw('main', st.pose, setCommon);

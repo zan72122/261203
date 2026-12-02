@@ -44,7 +44,7 @@
   }
   Hog.headPt = headPt;
   const EYE_T = 0.53, EYE_PSI = 0.56, EYE_R = 0.039;
-  const EAR_T = 0.335, EAR_PSI = 0.74, EAR_R = 0.088;
+  const EAR_T = 0.365, EAR_PSI = 0.70, EAR_R = 0.086;
   const JAW_PSI0 = 0.40, JAW_T0 = 0.50, JAW_T1 = 0.945;
   const JAW_HINGE = [LH * 0.50, -0.055, 0];
 
@@ -325,9 +325,9 @@
 
     // rigid parts
     use(P.rigid);
-    G.sets({ uJawHinge: JAW_HINGE, uJaw: 0, uSniff: 0, uLid: [2, -2, 0, 0], uLidCol: [0.8, 0.7, 0.6] });
+    G.sets({ uJawHinge: JAW_HINGE, uJaw: 0, uSniff: 0, uLid: [0, 0, 0, 0], uLidCol: [0.8, 0.7, 0.6] });
     // legs + paws
-    const feet = pose.feet, fold = M.smooth(0.15, 0.85, c);
+    const feet = pose.feet, fold = M.smooth(0.04, 0.45, c);
     for (let i = 0; i < 4; i++) {
       const hipL = HIPS[i], side = hipL[2] > 0 ? 1 : -1, front = i < 2;
       const hip = M.tp(mats.body, [hipL[0] * (1 - 0.35 * fold), hipL[1], hipL[2] * (1 - 0.4 * fold)]);
@@ -339,8 +339,8 @@
       const ankle = [foot[0] - fwd[0] * 0.02, foot[1] + 0.03, foot[2] - fwd[2] * 0.02];
       const mid = M.mix3(hip, ankle, 0.5);
       const knee = [mid[0] + fwd[0] * (front ? 0.02 : -0.04), mid[1] + 0.01, mid[2] + fwd[2] * (front ? 0.02 : -0.04)];
-      drawMesh(B.cone, tubeMat(hip, knee, 0.050), [0.66, 0.60, 0.50, 1], [0.03, 0.9, 0.0, 0]);
-      drawMesh(B.cone, tubeMat(knee, ankle, 0.021), [0.74, 0.58, 0.52, 1], [0.05, 0.9, 0.1, 0]);
+      drawMesh(B.cone, tubeMat(hip, knee, 0.044), [0.66, 0.60, 0.50, 1], [0.03, 0.9, 0.0, 0]);
+      drawMesh(B.cone, tubeMat(knee, ankle, 0.024), [0.76, 0.60, 0.54, 1], [0.05, 0.9, 0.1, 0]);
       const ps = M.lerp(1, 0.75, fold);
       const pm = M.mmulN(M.trans(foot[0], foot[1], foot[2]), M.qMat(M.qSlerp(M.qIdent(), pose.ballQ, fold)), M.rotY(pose.yaw + (front ? 0 : 0) + side * -0.12), M.rotZ((feet && feet[i][4]) || 0), M.scale(front ? ps : ps * 1.12, ps, ps));
       drawMesh(B.paw, pm, [1, 1, 1, 1], [0.12, 0.5, 0.25, 0]);
@@ -357,7 +357,7 @@
       const cpos = M.sub(fr.p, M.mul(zl, EYE_R * 0.30));
       const em = M.mmul(mats.head, basisMat(cpos, xl, yl, zl, EYE_R));
       const b = pose.blink, sq = pose.squint;
-      drawMesh(B.sphere, em, [0.012, 0.008, 0.007, 1], [0.95, 0, 0, 1], { uLid: [M.lerp(1.2, -0.12, b), M.lerp(-1.2, -0.18, b), sq, 0], uLidCol: [0.50, 0.38, 0.30] });
+      drawMesh(B.sphere, em, [0.012, 0.008, 0.007, 1], [0.95, 0, 0, 1], { uLid: [b, 0, sq, 0], uLidCol: [0.74, 0.68, 0.58] });
     }
     // ears
     for (let k = 0; k < 2; k++) {
