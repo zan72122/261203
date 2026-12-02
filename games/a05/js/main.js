@@ -343,6 +343,11 @@ window.A05.boot = function () {
       B.actT = 0;
       var r = Math.random();
       var calm = B.gameT - B.lastTouchT > 8;
+      // now and then it remembers its burrow and pops through on its own
+      if (B.digDone && calm && B.gameT - (B.lastTunnelT || 0) > 38 && Math.random() < 0.3) {
+        startTunnel(Math.random() < 0.6 ? HOLE_A : HOLE_B);
+        return;
+      }
       if (r < 0.34) { B.act = 'look'; B.actDur = rnd(1.2, 3.2); B.lookP = Math.random() < 0.55 ? lookAtCamera() : [rabbit.pos[0] + rnd(-90, 90), rnd(0, 30), rabbit.pos[2] + rnd(-60, 90)]; }
       else if (r < 0.46) { B.act = 'ear'; B.actDur = rnd(0.9, 1.8); B.earAim[Math.random() < 0.5 ? 'L' : 'R'] = rnd(-1.6, 1.6); }
       else if (r < 0.58) { B.act = 'stand'; B.actDur = rnd(2.0, 3.2); B.lookP = [rabbit.pos[0] + rnd(-80, 80), 30, rabbit.pos[2] + 80]; }
@@ -408,7 +413,8 @@ window.A05.boot = function () {
     var fw = [p[0] - rabbit.pos[0], 0, p[2] - rabbit.pos[2]], d = M.len(fw);
     c.look = [p[0], 2, p[2]]; c.noseRate = 7;
     if (B.sub !== 'sniff') {
-      if (moveToward(p[0] - fw[0] / (d || 1) * 15, p[2] - fw[2] / (d || 1) * 15, 3, true)) { setSub('sniff'); }
+      var ip = clampToField([p[0] - fw[0] / (d || 1) * 15, 0, p[2] - fw[2] / (d || 1) * 15]);
+      if (moveToward(ip[0], ip[2], 3, true) || B.interestT > 5) { setSub('sniff'); }
       c.down = 0;
     } else {
       B.subT += dt;
@@ -487,15 +493,16 @@ window.A05.boot = function () {
     earsAlert(bp);
     var near = dist < rc.z + 16;
     c.down = near ? rc.down : 0; c.stand = near ? rc.stand : 0;
-    var stand = [bp[0] - dx / (dist || 1) * rc.z, bp[2] - dz / (dist || 1) * rc.z];
-    var off = Math.sqrt((stand[0] - rabbit.pos[0]) * (stand[0] - rabbit.pos[0]) + (stand[1] - rabbit.pos[2]) * (stand[1] - rabbit.pos[2]));
+    // where to sit so the mouth lands on the bitten end (never outside the lawn, never in the basket)
+    var sp = clampToField([bp[0] - dx / (dist || 1) * rc.z, 0, bp[2] - dz / (dist || 1) * rc.z]);
+    var off = Math.sqrt((sp[0] - rabbit.pos[0]) * (sp[0] - rabbit.pos[0]) + (sp[2] - rabbit.pos[2]) * (sp[2] - rabbit.pos[2]));
+    if (!held) f.wait = (f.wait || 0) + dt;
     if (off > 3.2 || Math.abs(M.angDiff(rabbit.yaw, want)) > 0.6) {
       c.lean = [0, 0, 0]; c.jawOpen = 0;
-      if (off > 3.2) {
-        var sp = clampToField([stand[0], 0, stand[1]]);
-        moveToward(sp[0], sp[2], 2.2, true);
-      } else faceYaw(want, 0.5);
+      if (off > 3.2) moveToward(sp[0], sp[2], 2.2, true);
+      else faceYaw(want, 0.5);
       B.biteT = 0;
+      if (!held && f.wait > 7 && !B.hop) grabFood(f);   // could not get there: tug it over anyway
       return;
     }
     if (B.hop) return;
@@ -511,7 +518,7 @@ window.A05.boot = function () {
     }
     B.biteT += dt;
     if (B.biteT < 0.5) { if (Math.random() < dt * 6) Snd.sniff(); return; }   // a careful sniff first
-    if (e3 < 3.2) {
+    if (e3 < 3.2 || (!held && B.biteT > 1.6)) {
       c.jawOpen = 1;
       if (B.biteT > 0.68) {
         if (held && f.type === 'carrot') {
@@ -538,6 +545,12 @@ window.A05.boot = function () {
     }
   }
 
+  function grabFood(f) {
+    f.state = 'mouth'; B.bitePhase = f.type === 'carrot' ? 'bite' : 'chew'; B.biteT = 0; B.chewDur = 0.6;
+    if (pointer.food === f) pointer.food = null;
+    B.everFed = true;
+    Snd.crunch(f.type === 'carrot' ? 1 : 0.4);
+  }
   function crumbs(p, col, n) {
     for (var i = 0; i < n; i++) {
       kit.spawn([p[0] + rnd(-0.4, 0.4), p[1] + rnd(-0.3, 0.3), p[2] + rnd(-0.4, 0.4)],
@@ -743,7 +756,7 @@ window.A05.boot = function () {
       B.dirt = Math.max(0, B.dirt - dt * 1.5);
       if (B.subT > 1.05) {
         c.shake = 0; c.fluff = 0; c.lid = 0;
-        if (first) { B.digDone = true; B.digging = false; B.nextBinky = true; Snd.fanfare(); }
+        if (first) { B.digDone = true; B.digging = false; B.nextBinky = true; B.lastTunnelT = B.gameT; Snd.fanfare(); }
         setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.2; B.lookP = lookAtCamera();
       }
     }
@@ -752,7 +765,7 @@ window.A05.boot = function () {
   // later trips through the burrow
   function startTunnel(from) {
     if (!B.digDone || B.state === 'tunnel' || B.state === 'emerge' || B.state === 'dig') return;
-    B.tunnelFrom = from; B.tunnelTo = (from === HOLE_A) ? HOLE_B : HOLE_A;
+    B.tunnelFrom = from; B.tunnelTo = (from === HOLE_A) ? HOLE_B : HOLE_A; B.lastTunnelT = B.gameT;
     setState('tunnel', 'go');
   }
   function tunnelUpdate(dt) {
@@ -882,13 +895,16 @@ window.A05.boot = function () {
         if (quick) {
           // a tap: toss it onto the lawn in front of the rabbit
           var fw = M.norm([env.camPos[0] * 0.4 - rabbit.pos[0] + rnd(-14, 14), 0, env.camPos[2] - rabbit.pos[2]]);
-          var tgt = clampToField([rabbit.pos[0] + fw[0] * 23, 0, Math.min(rabbit.pos[2] + fw[2] * 23, 50)]);
-          if (!rabbit.visible || B.state === 'dig' || B.state === 'tunnel' || B.state === 'emerge') tgt = [HOME[0] + rnd(-8, 8), 0, HOME[2] + 18];
+          var tgt = clampToField([M.clamp(rabbit.pos[0] + fw[0] * 23, 0, 38), 0, M.clamp(rabbit.pos[2] + fw[2] * 23, 12, 40)]);
+          if (!rabbit.visible || B.state === 'dig' || B.state === 'tunnel' || B.state === 'emerge') tgt = [HOME[0] + rnd(-8, 8), 0, HOME[2] + 6];
           var c0 = foodCenter(f), T = 0.62;
           f.state = 'toss'; f.vel = [(tgt[0] - c0[0]) / T, (2 - c0[1]) / T + 0.5 * 980 * T, (tgt[2] - c0[2]) / T];
           f.spin = rnd(-4, 4);
         } else {
-          f.state = 'fall'; f.vel = [0, 0, 0];
+          // let go: it tumbles onto the lawn, a little way in from the very front edge
+          var cF = foodCenter(f), zT = Math.min(cF[2], 45), hF = Math.max(0, cF[1] - 2), vy = 45;
+          var tF = (vy + Math.sqrt(vy * vy + 2 * 980 * hF)) / 980;
+          f.state = 'fall'; f.vel = [0, vy, (zT - cF[2]) / Math.max(tF, 0.12)];
         }
       }
     } else if (pointer.mode === 'pet') {
@@ -1017,7 +1033,7 @@ window.A05.boot = function () {
       default: break;
     }
     // auto-dig must not wait forever behind a long meal or cuddle
-    if (!B.digDone && !B.digging && B.gameT > B.autoDigAt + 8 && (B.state === 'eat' || B.state === 'pet' || B.state === 'investigate') && !B.hop) {
+    if (!B.digDone && !B.digging && B.gameT > B.autoDigAt + 8 && (B.state === 'eat' || B.state === 'pet' || B.state === 'investigate' || B.state === 'idle') && !B.hop) {
       if (B.food && B.food.state === 'mouth') B.food.state = 'gone';
       B.bliss = 0; B.petting = false; startDig();
     }
@@ -1242,7 +1258,8 @@ window.A05.boot = function () {
     rabbit: rabbit, scene: scene, cam: cam, env: env, B: B, foods: foods, slots: slots, kit: kit, quality: quality,
     sim: function (sec, dt) { dt = dt || 1 / 30; for (var t = 0; t < sec; t += dt) step(dt); },
     down: onDown, move: onMove, up: onUp, project: project, slotHandle: slotHandle, startDig: startDig,
-    getFoods: function () { return foods; }, pointer: pointer, beginEmerge: beginEmerge, HOLE_A: HOLE_A, HOLE_B: HOLE_B
+    getFoods: function () { return foods; }, pointer: pointer,
+    dbg: function () { var f = B.food; if (!f) return null; var bp = bitePoint(f), gy = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]); return { bp: bp, m: rabbit.mouthWorld(), lean: rabbit.ctl.lean, down: rabbit.ctl.down, st: f.state, sub: B.sub, biteT: B.biteT, hop: !!B.hop, pause: B.pause, pos: rabbit.pos, yaw: rabbit.yaw, rc: reachFor(M.clamp(bp[1] - gy, 1.5, MAX_REACH_Y)), ry: bp[1] - gy }; }, beginEmerge: beginEmerge, HOLE_A: HOLE_A, HOLE_B: HOLE_B
   };
 };
 // let the page paint its little waiting hop first, then grow the fur
