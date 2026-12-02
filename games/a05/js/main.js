@@ -959,6 +959,10 @@ window.A05.boot = function () {
     for (i = 0; i < foods.length; i++) {
       var f = foods[i];
       f.t += dt;
+      // nobody is holding it any more (the rabbit ran off, the finger left): it drops onto the lawn
+      if ((f.state === 'mouth' && (B.food !== f || B.state !== 'eat')) || (f.state === 'held' && pointer.food !== f)) {
+        f.state = 'fall'; f.vel = [0, 0, 0]; f.wait = 0;
+      }
       if (f.state === 'held') {
         var fp = holdPoint(screenRay(pointer.x, pointer.y));
         var hpos = rabbit.visible ? headPos() : [HOME[0], 12, HOME[2]];

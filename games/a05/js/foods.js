@@ -56,9 +56,10 @@
     '  if(mat < 0.5){',
     // carrot: fine root rings, a few darker pores
     '    float n = texture2D(uNoise, vec2(vUV.x*1.5, vUV.y*0.35)).r;',
-    '    float ring = smoothstep(0.55, 0.9, sin(vUV.y*46.0 + n*9.0)*0.5+0.5);',
-    '    alb *= 1.0 - 0.28*ring*n;',
-    '    alb *= 0.86 + 0.28*n;',
+    '    float n2 = texture2D(uNoise, vec2(vUV.x*5.0, vUV.y*1.9)).g;',
+    '    float ring = smoothstep(0.6, 0.95, sin(vUV.y*52.0 + n*3.0 + n2*2.0)*0.5+0.5);',
+    '    alb *= 1.0 - 0.30*ring*(0.4 + 0.6*n2);',
+    '    alb *= 0.93 + 0.08*n + 0.08*n2;',
     '    spec = 0.10; rough = 14.0;',
     '  } else if(mat < 1.5){',
     // leaves / stems: veins, light through the blade
