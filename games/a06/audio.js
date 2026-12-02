@@ -6,7 +6,7 @@
   var ctx = null, master = null, noiseBuf = null, purrNodes = null, purrLevel = 0;
 
   function ensure() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(function () { }); return ctx; }
+    if (ctx) { if (ctx.state !== 'running') wake(); return ctx.state === 'running' ? ctx : null; }
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     try { ctx = new AC(); } catch (e) { return null; }
@@ -17,8 +17,11 @@
     var n = ctx.sampleRate * 1.5; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
     var d = noiseBuf.getChannelData(0);
     for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    return ctx;
+    wake();
+    return ctx.state === 'running' ? ctx : null;   // nothing is queued while it is still asleep
   }
+  function wake() { try { var r = ctx.resume && ctx.resume(); if (r && r.catch) r.catch(function () { }); } catch (e) { } }
+  // Safari only lets sound start from the end of a touch, so this is called on both press and release
   Au.unlock = function () { Au.on = true; ensure(); };
   function out(pan) {
     var g = ctx.createGain();

@@ -467,7 +467,18 @@
     // hint hand sprite (drawn, not loaded)
     var hc = document.createElement('canvas'); hc.width = hc.height = 128;
     var hg = hc.getContext('2d');
-    hg.translate(64, 64); hg.lineJoin = 'round'; hg.lineCap = 'round';
+    hg.translate(70, 80); hg.scale(0.74, 0.74); hg.lineJoin = 'round'; hg.lineCap = 'round';
+    // a little carrot pinched in the fingers: carry this to them
+    (function () {
+      hg.save(); hg.translate(4, -56); hg.rotate(-2.6);
+      hg.strokeStyle = 'rgba(60,40,30,0.35)'; hg.lineWidth = 9;
+      hg.beginPath(); hg.moveTo(-4, -13); hg.quadraticCurveTo(-14, 0, -4, 13); hg.lineTo(62, 2); hg.quadraticCurveTo(66, 0, 62, -2); hg.closePath(); hg.stroke();
+      hg.fillStyle = '#4f9a3a'; hg.beginPath(); hg.ellipse(-14, -5, 10, 4, -0.5, 0, 6.3); hg.ellipse(-15, 5, 10, 4, 0.5, 0, 6.3); hg.fill();
+      hg.fillStyle = '#f08a2c'; hg.beginPath(); hg.moveTo(-4, -13); hg.quadraticCurveTo(-14, 0, -4, 13); hg.lineTo(62, 2); hg.quadraticCurveTo(66, 0, 62, -2); hg.closePath(); hg.fill();
+      hg.strokeStyle = 'rgba(190,90,20,0.7)'; hg.lineWidth = 2;
+      for (var q = 0; q < 4; q++) { hg.beginPath(); hg.moveTo(8 + q * 12, -7 + q * 1.6); hg.lineTo(10 + q * 12, -2 + q * 1.2); hg.stroke(); }
+      hg.restore();
+    })();
     function hand(fill, stroke, lw) {
       hg.beginPath();
       hg.moveTo(-10, -44); hg.quadraticCurveTo(0, -54, 10, -44); hg.lineTo(10, -8);
@@ -631,7 +642,7 @@
     var h = world.hint;
     if (h && h.a > 0.01) {
       p = Sc.prog.spr; R.use(p);
-      var sz = 0.085 * (1 + 0.08 * Math.sin(world.t * 6));
+      var sz = 0.2 * (1 + 0.06 * Math.sin(world.t * 6));
       gl.uniform4f(p.u.uRect, (h.x / R.cw) * 2 - 1 + sz * 0.25 * R.ch / R.cw, 1 - (h.y / R.ch) * 2 - sz * 0.8, sz * R.ch / R.cw, sz);
       gl.uniform1f(p.u.uRot, 0.35); gl.uniform1f(p.u.uAlpha, h.a * 0.92);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, Sc.handTex); gl.uniform1i(p.u.uTex, 0);

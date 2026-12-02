@@ -85,7 +85,7 @@
     this.grip = grip.slice(); this.O = [grip[0], grip[1] - this.len, grip[2]];
     this.state = 'held'; this.eaters = { A: null, B: null }; this.attached = { A: false, B: false };
     this.done = false; this.vy = 0; this.variant = (Math.random() * 2) | 0; this.flop = 0; this.flutter = 0.02; this.age = 0;
-    this.swing = [0, 0]; this.gv = [0, 0, 0];
+    this.swing = [0, 0]; this.gv = [0, 0, 0]; this.hv = null;
   }
   var F = Food.prototype;
   F.rem = function () { return this.sB - this.sA; };
@@ -166,13 +166,17 @@
     var lowY = Math.min(O[1] + D[1] * this.sA, O[1] + D[1] * this.sB);
     if (this.state === 'fall' || lowY > 0.012 || Math.abs(D[1]) > 0.08) {
       this.vy -= 6 * dt; O[1] += this.vy * dt;
+      if (this.hv) { O[0] += this.hv[0] * dt; O[2] += this.hv[1] * dt; }
       var flat = norm3([D[0] + (Math.abs(D[0]) + Math.abs(D[2]) < 0.05 ? 0.3 : 0), 0, D[2]]);
       var rate = lowY < 0.02 ? 9 : 2.5;
       for (k = 0; k < 3; k++) D[k] = U.damp(D[k], flat[k], rate, dt);
       norm3(D);
       lowY = Math.min(O[1] + D[1] * this.sA, O[1] + D[1] * this.sB);
       var rest = this.type === 'carrot' ? 0.012 : 0.004;
-      if (lowY < rest) { O[1] += rest - lowY; if (this.vy < -0.4 && A.Audio) A.Audio.thump(0, 0.25); this.vy = 0; if (Math.abs(D[1]) < 0.08) this.state = 'ground'; }
+      if (lowY < rest) {
+        O[1] += rest - lowY;
+        if (this.vy <= 0) { if (this.vy < -0.4 && A.Audio) A.Audio.thump(0, 0.25); this.vy = 0; this.hv = null; if (Math.abs(D[1]) < 0.08) this.state = 'ground'; }
+      }
       this.up = [0, 1, 0];
     }
   };
@@ -183,6 +187,22 @@
     W.plateWob = 1; W.hungry = 1;
     if (W.t - (W.lastChorus || -9) > 3) { W.chorus(2, 0.22); W.lastChorus = W.t; }
     return f;
+  };
+  // let go of it: it drops where it is — unless that is somewhere little legs cannot go
+  // (on the plate, by the front edge, on the tunnel, outside the pen): then it is a gentle toss onto the mat
+  W.releaseFood = function (f, tapped) {
+    f.state = 'fall'; f.vy = 0; f.hv = [U.clamp(f.gv[0], -0.5, 0.5) * 0.5, U.clamp(f.gv[2], -0.5, 0.5) * 0.5];
+    var m = (f.sA + f.sB) / 2, cx = f.O[0] + f.D[0] * m, cy = f.O[1] + f.D[1] * m, cz = f.O[2] + f.D[2] * m;
+    var T = Sc.tunnel, PL = Sc.plate, tl = T.local(cx, cz);
+    var bad = tapped || cz > 0.07 || cz < -0.72 || Math.abs(cx) > W.xMax(cz) || Math.hypot(cx - PL.x, cz - PL.z) < PL.r + 0.07 ||
+      (Math.abs(tl[0]) < T.len / 2 + 0.07 && Math.abs(tl[1]) < T.hw + 0.09);
+    if (!bad) return;
+    var best = W.pigs[0], bd = 1e9, i;
+    for (i = 0; i < W.pigs.length; i++) { var p = W.pigs[i], d = Math.hypot(p.pos[0] - cx, p.pos[2] - cz) + (p.busy() ? 0.3 : 0); if (d < bd) { bd = d; best = p; } }
+    var tx = U.clamp(U.lerp(cx, best.pos[0], 0.6), -0.11, 0.07) + (Math.random() - 0.5) * 0.03, tz = U.clamp(U.lerp(cz, best.pos[2], 0.6), -0.3, -0.03);
+    f.vy = 0.95;
+    var tf = (f.vy + Math.sqrt(f.vy * f.vy + 12 * Math.max(0, cy - 0.012))) / 6;
+    f.hv = [(tx - cx) / tf, (tz - cz) / tf];
   };
   W.findFood = function (pig) {
     var best = null, bd = 1e9, m = pig.pos;
@@ -280,7 +300,7 @@
   };
 
   // ---------- collisions ----------
-  function circles(p) { var f = p.fwd(), k = p.scale / 0.27, o = 0.062 * k * (1 - 0.6 * U.clamp(p.pose.rear, 0, 1)); return [[p.pos[0] + f[0] * o, p.pos[2] + f[1] * o], [p.pos[0] - f[0] * 0.062 * k, p.pos[2] - f[1] * 0.062 * k], 0.056 * k]; }
+  function circles(p) { var f = p.fwd(), k = p.scale / 0.27, o = 0.062 * k * (1 - 0.6 * U.clamp(p.pose.rear, 0, 1)); return [[p.pos[0] + f[0] * o, p.pos[2] + f[1] * o], [p.pos[0] - f[0] * 0.062 * k, p.pos[2] - f[1] * 0.062 * k], (0.058 + 0.05 * p.fat) * k]; }
   W.collide = function () {
     var T = Sc.tunnel, PL = Sc.plate, i, j, a, b;
     for (i = 0; i < W.pigs.length; i++) {
@@ -325,7 +345,7 @@
   };
 
   // ---------- director ----------
-  W.nextGiant = 19; W.lastTouch = -99; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 5;
+  W.nextGiant = 19; W.lastTouch = 0; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 5;
   var hintS = { t: -1, from: [0, 0], to: [0, 0] };
   W.direct = function (dt) {
     var i, p;
@@ -368,10 +388,10 @@
     if (hintS.t >= 0) {
       hintS.t += dt;
       var a = R.project([Sc.plate.x, 0.02, Sc.plate.z]), hp = hintS.pig, b = R.project([hp.pos[0], 0.1, hp.pos[2]]);
-      var k = U.smooth(0.5, 2.0, hintS.t);
+      var k = U.smooth(0.6, 2.4, hintS.t);
       W.hint.x = U.lerp(a[0], b[0], k); W.hint.y = U.lerp(a[1], b[1], k) - Math.sin(k * Math.PI) * 30;
-      W.hint.a = U.smooth(0, 0.35, hintS.t) * (1 - U.smooth(2.3, 2.8, hintS.t));
-      if (hintS.t > 2.8 || idle < 0.5) { hintS.t = -1; W.hint.a = 0; }
+      W.hint.a = U.smooth(0, 0.35, hintS.t) * (1 - U.smooth(2.9, 3.4, hintS.t));
+      if (hintS.t > 3.4 || idle < 0.5) { hintS.t = -1; W.hint.a = 0; }
     }
     // camera: gentle breathing sway + slow push-in on the action
     W.zoomAmt = U.damp(W.zoomAmt, W.zoom, 0.9, dt);

@@ -191,13 +191,32 @@
       var en = T.world(-this.tunnelDir * (T.len / 2 + 0.13), 0), ou = T.world(this.tunnelDir * (T.len / 2 + 0.16), 0);
       if (this.wait > 0) { this.wait -= dt; this.speed = U.damp(this.speed, 0, 8, dt); this.yawRate = U.damp(this.yawRate, 0, 8, dt); this.look = [T.x, 0.05, T.z]; }
       else if (this.tunnelPhase === 0) {
-        d = this.steer(en[0], en[1], 0.38, 0.02, dt);
-        if (d < 0.04) this.tunnelPhase = 1;
-        if (this.stateT > 11) this.setState('idle', 'sit');
+        // take turns: the nearest goes in first, the others line up nose to tail behind it
+        var q = 0, dme = Math.hypot(en[0] - this.pos[0], en[1] - this.pos[2]), oi, op, od, near = false;
+        for (oi = 0; oi < W.pigs.length; oi++) {
+          op = W.pigs[oi];
+          if (op === this || op.state !== 'tunnel' || op.wait > 0) continue;
+          od = Math.hypot(en[0] - op.pos[0], en[1] - op.pos[2]);
+          if (op.tunnelPhase === 1) { if (od < 0.15) near = true; }
+          else if (od < dme || (od === dme && op.idx < this.idx)) q++;
+        }
+        if (near) q++;
+        if (q > 0) {
+          var wp = W.clampPt(T.world(-this.tunnelDir * (T.len / 2 + 0.13 + 0.17 * q), 0));
+          this.steer(wp[0], wp[1], 0.34, 0.03, dt); this.look = [en[0], 0.05, en[1]];
+        } else {
+          d = this.steer(en[0], en[1], 0.38, 0.02, dt);
+          if (d < 0.05) this.tunnelPhase = 1;
+        }
+        if (this.stateT > 14) this.setState('idle', 'sit');
       } else {
         d = this.steer(ou[0], ou[1], 0.4, 0.01, dt);
         this.inTunnel = Math.abs(T.local(this.pos[0], this.pos[2])[0]) < T.len / 2 + 0.09;
-        if (d < 0.04 || this.stateT > 16) { this.inTunnel = false; this.setState('idle', 'sit'); this.subT = 0.8; this.joy = 0.6; this.lookPt = W.camPt; if (Math.random() < 0.6) this.putt(W, 3); }
+        // out the far end (a whole body clear of it): trot on a little so the next one has room to come out
+        if (T.local(this.pos[0], this.pos[2])[0] * this.tunnelDir > T.len / 2 + 0.1 || d < 0.04 || this.stateT > 16) {
+          this.inTunnel = false; this.joy = 0.6; if (Math.random() < 0.6) this.putt(W, 3);
+          this.setState('goto'); this.target = W.clampPt([U.clamp(this.pos[0] * 0.4 + (Math.random() - 0.5) * 0.3, -0.2, 0.2), -0.34 + Math.random() * 0.3]);
+        }
       }
     } else if (st === 'popcorn') {
       this.speed = U.damp(this.speed, 0, 6, dt);
@@ -233,6 +252,8 @@
     var T = A.Scene.tunnel;
     this.setState('tunnel');
     this.tunnelDir = dir || (T.local(this.pos[0], this.pos[2])[0] < 0 ? 1 : -1);
+    // never head-on: go the same way as anyone already on their way through
+    for (var i = 0; i < W.pigs.length; i++) { var o = W.pigs[i]; if (o !== this && o.state === 'tunnel') { this.tunnelDir = o.tunnelDir; break; } }
     this.tunnelPhase = 0; this.wait = delay || 0;
   };
   P.startle = function (dur) { if (this.state === 'idle' || this.state === 'goto') { this.setState('startle'); this.wait0 = dur || 0.8; this.puffT = 0.5; } };

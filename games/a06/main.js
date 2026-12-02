@@ -109,9 +109,10 @@
     }
   }
   function up(id) {
+    A.Audio.unlock();
     var pt = ptrs[id]; if (!pt) return;
     delete ptrs[id];
-    if (pt.mode === 'food' && pt.food && !pt.food.done) { if (!pt.food.attached.A) { pt.food.state = 'fall'; pt.food.vy = 0; } else pt.food.state = 'ground'; }
+    if (pt.mode === 'food' && pt.food && !pt.food.done) { if (!pt.food.attached.A) W.releaseFood(pt.food, pt.moved < 16 && W.t - pt.t0 < 0.7); else pt.food.state = 'ground'; }
     if (pt.mode === 'pet') {
       var p = pt.pig; p.petting = false;
       if (pt.moved < 14 && W.t - pt.t0 < 0.5) {
@@ -161,7 +162,7 @@
   }
 
   // ---------- loop ----------
-  var last = performance.now(), acc = 0, slow = 0, fastT = 0, purr = 0;
+  var last = performance.now(), acc = 0, slow = 0, fastT = 0, purr = 0, lodCap = 1, capT = 0;
   var fixedLod = qs.lod !== undefined ? +qs.lod : 0;
   R.hairLod = fixedLod || 0.75;
   function frame(now) {
@@ -183,13 +184,17 @@
     R.frame(W);
     // keep it smooth: thin the fur a little if the device struggles, restore when it has headroom
     if (!fixedLod && W.t > 1.5) {
-      acc = acc * 0.92 + raw * 0.08;
-      if (acc > 0.027) { slow += raw; fastT = 0; } else if (acc < 0.0185) { fastT += raw; slow = 0; } else { slow = 0; fastT = 0; }
-      if (slow > 0.8) { R.hairLod = Math.max(0.3, R.hairLod * 0.85); slow = 0; }
-      if (fastT > 3) { R.hairLod = Math.min(1, R.hairLod * 1.12); fastT = 0; }
+      var rw = Math.min(raw, 0.1);
+      acc = acc * 0.92 + rw * 0.08;
+      if (acc > 0.027) { slow += rw; fastT = 0; } else if (acc < 0.0185) { fastT += rw; slow = 0; } else { slow = 0; fastT = 0; }
+      // remember where it started to struggle so the coat does not pump thicker and thinner
+      if (slow > 0.8) { R.hairLod = Math.max(0.3, R.hairLod * 0.85); lodCap = R.hairLod; capT = 0; slow = 0; }
+      capT += rw; if (capT > 45) { lodCap = Math.min(1, lodCap * 1.12); capT = 0; }
+      if (fastT > 3) { R.hairLod = Math.min(lodCap, R.hairLod * 1.12); fastT = 0; }
     }
     A.frames = (A.frames || 0) + 1;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', function () { last = performance.now(); });
 })();
