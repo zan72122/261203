@@ -4,8 +4,8 @@ const World = (() => {
   const { add, sub, scl, mad, dot, cross, norm, len, mix, clamp, sstep, TAU, D2R } = M;
   let gl, pBg, pTrunk, pGround, pCav, pProp, pLeaf;
   let vaoBg, vaoTrunk, nTrunk, vaoGround, vaoCav, nCav, vaoFloor, nFloor;
-  const TX = -24, TZ = -21, R0 = 20;
-  const HOLE = { th: 34 * D2R, y: 34, ax: 6.0, ay: 6.6, depth: 6.2, floorY: 27.8 };
+  const TX = -20, TZ = -21, R0 = 20;
+  const HOLE = { th: 22 * D2R, y: 34, ax: 6.0, ay: 6.6, depth: 6.2, floorY: 27.8 };
   // trunk surface: flare and root lobes near the ground
   const trunkR = (y, th) => R0 + 5.0 * Math.exp(-Math.max(y, 0) / 6.0) + 2.8 * Math.exp(-Math.max(y, 0) / 3.4) * (0.5 + 0.5 * Math.cos(5.0 * th + 0.8));
   const trunkP = (th, y, off) => { const r = trunkR(y, th) + (off || 0); return [TX + r * Math.sin(th), y, TZ + r * Math.cos(th)]; };
@@ -115,14 +115,16 @@ in vec3 v_p, v_n; in vec2 v_ty; out vec4 o;
 ${SH.LIGHT}
 float bark(vec2 s){
   // old oak bark: flat plates split by narrow, deep furrows that run up the trunk
-  vec2 w = s + vec2(fbm(s*vec2(0.10,0.045))*4.5, 0.0);
-  float n = fbm(w*vec2(0.40, 0.055));
-  float plate = smoothstep(0.0, 0.13, abs(2.0*n-1.0));
-  float n2 = fbm(w*vec2(0.95, 0.16)+5.0);
-  float plate2 = smoothstep(0.0, 0.16, abs(2.0*n2-1.0));
-  float cross = smoothstep(0.0, 0.25, abs(2.0*vn(vec2(w.x*0.35+n*3.0, w.y*0.42))-1.0));
-  float grain = fbm(w*vec2(4.5, 0.8)) * 0.6 + vn(w*vec2(14.0, 3.0)) * 0.4;
-  return plate*(0.42 + 0.3*plate2 + 0.12*cross) + grain*0.16;
+  vec2 w = s;
+  float u1 = w.x*0.82 + fbm(w*vec2(0.20,0.045))*7.5 + fbm(w*vec2(0.8,0.11))*1.3;
+  float f1 = abs(sin(u1));
+  float gap = smoothstep(0.25, 0.6, vn(vec2(floor(u1/3.14159)*7.3, w.y*0.09)));     // furrows open and close along their length
+  float plate = mix(smoothstep(0.0, 0.34, f1), 1.0, gap*0.55);
+  float u2 = w.x*2.1 + fbm(w*vec2(0.5,0.08)+4.0)*5.0;
+  float plate2 = smoothstep(0.0, 0.4, abs(sin(u2)));
+  float cross = smoothstep(0.0, 0.2, abs(2.0*vn(vec2(w.x*0.3+u1*0.4, w.y*0.5))-1.0));
+  float grain = fbm(w*vec2(5.0, 0.9)) * 0.55 + vn(w*vec2(17.0, 3.5)) * 0.45;
+  return plate*(0.40 + 0.26*plate2 + 0.14*cross) + grain*0.2;
 }
 void main(){
   float th = v_ty.x, y = v_ty.y;
@@ -140,16 +142,16 @@ void main(){
   vec3 T = normalize(cross(vec3(0.,1.,0.), N)), Bt = vec3(0.,1.,0.);
   float lipSlope = (smoothstep(1.0,1.2,hd) - smoothstep(1.2,1.75,hd));
   vec2 lipDir = normalize(hq + 1e-4);
-  vec3 Np = normalize(N - (T*(hx-h0) + Bt*(hy-h0))*(1.0-lip)*7.0 - (T*lipDir.x + Bt*lipDir.y)*(0.9 - 2.2*smoothstep(1.0,1.75,hd))*lip*0.8);
+  vec3 Np = normalize(N - (T*(hx-h0) + Bt*(hy-h0))*(1.0-lip)*9.0 - (T*lipDir.x + Bt*lipDir.y)*(0.9 - 2.2*smoothstep(1.0,1.75,hd))*lip*0.8);
   float moss = smoothstep(0.62, 0.86, fbm(s*0.09+3.0) + 0.3*exp(-y/9.0) - 0.15*N.x) * smoothstep(0.3, 0.7, h0);
   float lich = smoothstep(0.72, 0.86, fbm(s*0.33+17.0));
-  vec3 alb = mix(vec3(0.05,0.038,0.03), vec3(0.37,0.31,0.25), smoothstep(0.08, 0.8, h0));
-  alb *= 0.75 + 0.5*fbm(s*vec2(0.7,0.25));
+  vec3 alb = mix(vec3(0.085,0.062,0.045), vec3(0.38,0.32,0.26), smoothstep(0.06, 0.85, h0));
+  alb *= 0.72 + 0.5*fbm(s*vec2(0.7,0.25)) + 0.12*(vn(s*vec2(9.0,2.0))-0.5);
   alb = mix(alb, vec3(0.17,0.22,0.07), moss*0.75);
   alb = mix(alb, vec3(0.50,0.52,0.44), lich*0.3*(1.0-moss));
   alb = mix(alb, vec3(0.40,0.27,0.16), lip*0.6);                  // exposed wood on the lip
   alb = pow(alb, vec3(2.2))*1.15;
-  float ao = mix(0.22, 1.0, smoothstep(0.05, 0.55, h0)) * (1.0 - 0.5*exp(-max(y,0.)/3.0));
+  float ao = mix(0.38, 1.0, smoothstep(0.05, 0.55, h0)) * (1.0 - 0.5*exp(-max(y,0.)/3.0));
   ao *= 1.0 - 0.5*(1.0 - smoothstep(1.0, 1.12, hd));
   float NL = max(dot(Np, L_KEY), 0.0);
   float sun = mix(0.14, 1.0, gobo(v_p)) * occl(v_p);
@@ -398,7 +400,7 @@ void main(){
       G.ibuf(new Uint16Array(idx)); nCav = idx.length;
       const fv = [], fi = [], c0 = [cavC[0], HOLE.floorY, cavC[2]];
       fv.push(c0[0], c0[1], c0[2], 0, 1, 0, 1, 0);
-      for (let j = 0; j <= 32; j++) { const a = j / 32 * TAU; fv.push(c0[0] + Math.cos(a) * 7.6, c0[1], c0[2] + Math.sin(a) * 7.6, 0, 1, 0, 1, 0); if (j < 32) fi.push(0, j + 2, j + 1); }
+      for (let j = 0; j <= 32; j++) { const a = j / 32 * TAU; fv.push(c0[0] + Math.cos(a) * 6.1, c0[1], c0[2] + Math.sin(a) * 6.1, 0, 1, 0, 1, 0); if (j < 32) fi.push(0, j + 2, j + 1); }
       vaoFloor = gl.createVertexArray(); gl.bindVertexArray(vaoFloor);
       G.attribs(G.buf(new Float32Array(fv)), 32, [{ loc: 0, size: 3, off: 0 }, { loc: 1, size: 3, off: 12 }, { loc: 2, size: 2, off: 24 }]);
       G.ibuf(new Uint16Array(fi)); nFloor = fi.length;

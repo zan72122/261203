@@ -272,6 +272,7 @@
     }
     World.endLeaves();
     // --- the bowls ---
+    if (Q.get('hud') === '0') return;
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const HP = new Float32Array([2 / W, 0, 0, 0, 0, 2 / H, 0, 0, 0, 0, -1 / 900, 0, -1, -1, 0, 1]);
     const henv = { vp: HP, cam: [W / 2, H / 2, 4000], time: game.t, occ: occNone, expo: 1.0 };

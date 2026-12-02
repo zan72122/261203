@@ -174,7 +174,7 @@ const Chip = (() => {
   const lookCam = () => lookAt(S.camPos, 0.9);
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const clampGround = (x, z) => {
-    x = clamp(x, -7, 50); z = clamp(z, 0.5, 15);
+    x = clamp(x, -9, 50); z = clamp(z, 0.5, 15);
     const dx = x - World.TX, dz = z - World.TZ, d = Math.hypot(dx, dz), minD = World.R0 + 9;
     if (d < minD) { x = World.TX + dx / d * minD; z = World.TZ + dz / d * minD; }
     return [x, z];
@@ -397,7 +397,7 @@ const Chip = (() => {
   }
 
   // ---------- the trip to the hollow ----------
-  const TH0 = 47 * D;
+  const TH0 = 24 * D;
   const hollowLF = () => {
     const H = World.HOLE, c = World.cavC, n = World.holeN, t = World.holeT;
     const p = add(add(c, scl(n, 3.0)), scl(t, -2.0)); p[1] = H.floorY;
@@ -462,7 +462,7 @@ const Chip = (() => {
     S.surface = 'trunk';
     yield* leapTo(tl.p, tl.q, POSE.climb, 0.24, 2.0);
     const H = World.HOLE;
-    yield* climbTo(H.th - 4 * D, H.y - H.ay - 3.6, 1, false);
+    yield* climbTo(H.th - 2 * D, H.y - H.ay - 3.6, 1, false);
     yield* fadeLimbs(0.06);
     const hl = hollowLF(); S.surface = 'hollow';
     yield* leapTo(hl.p, hl.q, POSE.sit, 0.3, 1.6);
@@ -481,11 +481,11 @@ const Chip = (() => {
     const dl = trunkLF(H.th + 2 * D, H.y - H.ay - 5.2, -1);
     S.surface = 'trunk'; S.inHollow = false;
     yield* leapTo(dl.p, dl.q, POSE.climbDown, 0.3, 2.4);
-    yield* climbTo(TH0 + 6 * D, 8.5, -1, false);
+    yield* climbTo(TH0 + 8 * D, 8.5, -1, false);
     yield* fadeLimbs(0.06);
-    const gp = World.trunkP(TH0 + 8 * D, 0, 10.5);
-    S.heading = 0.5; S.surface = 'ground';
-    yield* leapTo([gp[0], 0, Math.max(gp[2], 2)], groundQ(S.heading), POSE.fours, 0.26, 2.2);
+    const gp = World.trunkP(TH0 + 12 * D, 0, 9.5);
+    S.heading = 0.75; S.surface = 'ground';
+    yield* leapTo([gp[0], 0, gp[2]], groundQ(S.heading), POSE.fours, 0.26, 2.2);
     S.lf.p[1] = 0; ev('step'); S.cam.mode = 'follow';
   }
 
