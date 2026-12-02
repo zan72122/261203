@@ -47,7 +47,7 @@ vec3 bd(int b, vec3 p){ int i=b*3; return vec3(dot(u_bones[i].xyz,p), dot(u_bone
 vec3 lx(int b, vec3 p){ int i=b*3; vec4 v=vec4(p,1.); return vec3(dot(u_lag[i],v), dot(u_lag[i+1],v), dot(u_lag[i+2],v)); }
 // cheek pouches: the skin is pushed out so that it wraps the acorns carried inside.
 // each acorn is a sphere; a skin point slides out along its normal to the far side of the sphere.
-float pouch(inout vec3 P, inout vec3 N){
+float pouch(inout vec3 P, inout vec3 N, float pw){
   float tm = 0.0; vec3 nn = N;
   for (int i=0;i<14;i++){
     if (i >= u_pouchN) break;
@@ -58,6 +58,7 @@ float pouch(inout vec3 P, inout vec3 N){
       if (t > tm){ tm = t; nn = normalize(P + N*t - u_pouch[i].xyz); }
     }
   }
+  tm *= pw;
   P += N*tm;
   N = normalize(mix(N, nn, clamp(tm*2.5, 0., 0.85)));
   return tm;
@@ -80,13 +81,13 @@ ${LIGHT}
 ${SKIN}
 void main(){
   int b0 = int(a_bw.x), b1 = int(a_bw.y); float w = a_bw.z; float fl = a_bw.w;
-  bool isPouch = mod(fl, 2.0) >= 1.0; bool isTail = mod(floor(fl*0.5), 2.0) >= 1.0; bool isWh = fl >= 4.0;
+  bool isWh = fl >= 4.0; bool isTail = fl >= 2.0 && !isWh; float pw = fl - (isWh ? 4.0 : (isTail ? 2.0 : 0.0));
   vec3 P = mix(bx(b1,a_root), bx(b0,a_root), w);
   vec3 Pl = mix(lx(b1,a_root), lx(b0,a_root), w);
   vec3 N = normalize(mix(bd(b1,a_norm), bd(b0,a_norm), w));
   vec3 F = normalize(mix(bd(b1,a_flow), bd(b0,a_flow), w));
   float stretch = 0.0;
-  if (isPouch) stretch = pouch(P, N);
+  if (pw > 0.003) stretch = pouch(P, N, pw);
   float t = a_t.x, L = a_par.x * u_lenScale, lean = a_par.z, rnd = a_par.w;
   vec3 d0 = normalize(N*(1.0-lean*0.55) + F*lean);
   // tip: lies down along the flow, sags a little, moves with the air
@@ -112,8 +113,10 @@ void main(){
   vec3 base = pow(a_c0.rgb, vec3(2.2)), tip = pow(a_c1.rgb, vec3(2.2));
   float under = a_c1.a;
   // stretched cheek skin: the coat thins out and the pale skin tone shows through
-  base = mix(base, vec3(0.80,0.62,0.50), clamp(stretch*0.55, 0., 0.45));
-  tip = mix(tip, vec3(0.85,0.70,0.58), clamp(stretch*0.4, 0., 0.35));
+  float sk = clamp(stretch*0.9, 0., 1.);
+  base = mix(base, vec3(0.86,0.74,0.60), sk*0.55);
+  tip = mix(tip, vec3(0.92,0.84,0.72), sk*0.5);
+  under = mix(under, 1.6, sk);
   vec3 col = mix(base*under*0.5, base, smoothstep(0.0, 0.42, t));
   col = mix(col, vec3(0.012,0.01,0.009), a_c0.a * smoothstep(0.40,0.56,t) * (1.0-smoothstep(0.80,0.92,t)));
   col = mix(col, tip, smoothstep(0.70, 0.96, t));
@@ -148,20 +151,21 @@ layout(location=2) in vec4 a_bw;
 layout(location=3) in vec3 a_aux;
 layout(location=4) in vec4 a_col;
 uniform mat4 u_vp;
-out vec3 v_p, v_n, v_col, v_aux; out float v_mat;
+out vec3 v_p, v_n, v_col, v_aux; out float v_mat, v_st;
 uniform float u_noseTw;
 ${SKIN}
 void main(){
   int b0 = int(a_bw.x), b1 = int(a_bw.y); float w = a_bw.z;
   vec3 P = mix(bx(b1,a_pos), bx(b0,a_pos), w);
   vec3 N = normalize(mix(bd(b1,a_nrm), bd(b0,a_nrm), w));
-  if (a_bw.w > 0.5) pouch(P, N);
+  float st = 0.0;
+  if (a_bw.w > 0.003) st = pouch(P, N, a_bw.w);
   float mat = a_col.a*255.0;
-  v_p = P; v_n = N; v_col = a_col.rgb; v_aux = a_aux; v_mat = mat;
+  v_p = P; v_n = N; v_col = a_col.rgb; v_aux = a_aux; v_mat = mat; v_st = st;
   gl_Position = u_vp * vec4(P, 1.0);
 }`;
   const meshFS = `
-in vec3 v_p, v_n, v_col, v_aux; in float v_mat;
+in vec3 v_p, v_n, v_col, v_aux; in float v_mat, v_st;
 uniform vec4 u_lid;       // upper lid line, lower lid line (L), same (R)
 uniform vec3 u_lidCol;
 uniform float u_shade;
@@ -175,7 +179,9 @@ void main(){
   vec3 c;
   if (v_mat < 0.5) {            // skin under the coat: dark, matte
     float wrap = clamp((NL+0.5)/1.5, 0., 1.); wrap *= wrap;
-    c = alb * (C_KEY*wrap*sun*0.55 + hemi(N)*0.5);
+    float k = clamp(v_st*1.2, 0., 1.);
+    alb = mix(alb, vec3(0.62,0.44,0.34), k*0.6);     // stretched pouch skin shows through, warm and pale
+    c = alb * (C_KEY*wrap*sun*mix(0.55, 0.95, k) + hemi(N)*mix(0.5, 0.9, k));
   } else if (v_mat < 1.5) {     // eye: a wet black bead, with lids that slide over it
     vec3 e = normalize(v_aux);
     float side = v_p.x;

@@ -102,9 +102,16 @@ const Model = (() => {
     const V = { pos: [], nrm: [], col: [], bw: [], aux: [], u: [], phi: [], tan: [], part: [], pouch: [] };
     const idx = [], furTris = [], sweeps = [];
     const nv = () => V.pos.length / 3;
+    // how much a spot of skin belongs to the cheek pouch (it must not swallow the eyes, crown or nose)
+    let hlocFn = null;
+    const pouchW = (part, p, u, phi) => {
+      if (part === PART.HEAD) { const h = hlocFn(p); return (1 - sstep(0.0, 0.5, h[1])) * (1 - sstep(1.6, 2.25, h[0])) * sstep(0.1, 0.45, Math.abs(h[2]) + Math.max(0, -h[1] - 0.6)); }
+      if (part === PART.TORSO) { const a = phi % TAU, at = a > Math.PI ? TAU - a : a; return sstep(0.6, 0.72, u) * sstep(0.7, 1.3, at); }
+      return 0;
+    };
     const pushV = (p, c, mat, w, aux, u, phi, tan, part, pouch) => {
       V.pos.push(p[0], p[1], p[2]); V.nrm.push(0, 0, 0); V.col.push(c[0], c[1], c[2], mat);
-      V.bw.push(w[0], w[1], w[2]); V.aux.push(aux[0], aux[1], aux[2]); V.u.push(u); V.phi.push(phi); V.tan.push(tan[0], tan[1], tan[2]); V.part.push(part); V.pouch.push(pouch ? 1 : 0);
+      V.bw.push(w[0], w[1], w[2]); V.aux.push(aux[0], aux[1], aux[2]); V.u.push(u); V.phi.push(phi); V.tan.push(tan[0], tan[1], tan[2]); V.part.push(part); V.pouch.push(pouch ? pouchW(part, p, u, phi) : 0);
       return nv() - 1;
     };
     const top2 = pairs => { // [[bone,w]...] -> [b0,b1,w0]
@@ -196,6 +203,7 @@ const Model = (() => {
 
     // ----- head -----
     const hm = W[B.head], hloc = p => mpt(inv[B.head], p);
+    hlocFn = hloc;
     const hup = mdir(hm, [0, 1, 0]);
     sweep(HEADRINGS.map(r => ({ c: mpt(hm, [r[0], r[1], 0]), up: hup, w: [[B.head, 1]], rx: r[2], rt: r[3], rb: r[4] })),
       { segs: 22, sub: 4, part: PART.HEAD, pouch: true, colorFn: (u, phi, p) => under(headFur(hloc(p), noR)) });
@@ -203,9 +211,9 @@ const Model = (() => {
     // ----- ears -----
     for (let s = 0; s < 2; s++) {
       const sg = s ? 1 : -1, eb = [Rig.EAR[0], Rig.EAR[1], Rig.EAR[2] * sg];
-      const dir = norm([-0.3, 0.86, 0.4 * sg]);
-      let face = [0.66, 0.1, 0.74 * sg]; face = norm(sub(face, scl(dir, dot(face, dir)))); // the open side looks forward and outward
-      const ER = [[-0.2, 0.36, 0.18], [0.12, 0.5, 0.085], [0.5, 0.56, 0.05], [0.85, 0.45, 0.04], [1.07, 0.22, 0.035], [1.16, 0.05, 0.03]];
+      const dir = norm([-0.3, 0.86, 0.42 * sg]);
+      let face = [0.5, 0.1, 0.86 * sg]; face = norm(sub(face, scl(dir, dot(face, dir)))); // the open side looks forward and outward
+      const ER = [[-0.25, 0.4, 0.2], [0.12, 0.56, 0.11], [0.55, 0.66, 0.07], [0.95, 0.56, 0.055], [1.25, 0.3, 0.045], [1.36, 0.06, 0.035]];
       sweep(ER.map(r => ({ c: mpt(hm, mad(eb, dir, r[0])), up: mdir(hm, face), w: [[r[0] < 0 ? B.head : B.earL + s, 1]], rx: r[1], rt: r[2], rb: r[2] })),
         { segs: 12, sub: 3, part: PART.EAR, mat: MAT.SKIN, colorFn: (u, phi) => { const inner = Math.cos(phi) > 0; const f = earFur(u, inner, noR); return inner ? mixc(C.earIn, f.col, 0.3) : f.col.map(x => x * 0.8); } });
     }
@@ -339,11 +347,12 @@ const Model = (() => {
         const phi = (ph[0] * r0 + ph[1] * r1 + ph[2] * r2) % TAU;
         // hidden deep inside another part? skip
         let hidden = false;
-        for (const sw of partSweeps) if (sw !== own && insideSweep(p, sw, 0.72)) { hidden = true; break; }
+        const nearCheek = (part === PART.HEAD) || (part === PART.TORSO && u > 0.62);
+        for (const sw of partSweeps) if (sw !== own && insideSweep(p, sw, nearCheek && (sw.part === PART.HEAD || sw.part === PART.TORSO) ? 0.4 : 0.72)) { hidden = true; break; }
         if (hidden) continue;
         let f, flowSign = 1, pouch = 0;
-        if (part === PART.TORSO) { f = torsoFur(u, angTop(phi), rnd); flowSign = -1; pouch = u > 0.6 ? 1 : 0; }
-        else if (part === PART.HEAD) { f = headFur(hloc(p), rnd); flowSign = -1; pouch = 1; }
+        if (part === PART.TORSO) { f = torsoFur(u, angTop(phi), rnd); flowSign = -1; pouch = pouchW(part, p, u, phi); }
+        else if (part === PART.HEAD) { f = headFur(hloc(p), rnd); flowSign = -1; pouch = pouchW(part, p, u, phi); }
         else if (part === PART.ARM || part === PART.LEG) { f = limbFur(part, u, n[2] * (p[2] > 0 ? 1 : -1) > -0.2 ? 1 : 0.15, rnd); }
         else if (part === PART.EAR) { const eS = p[2] > 0 ? 1 : -1; f = earFur(u, Math.cos(phi) > 0, rnd); }
         else f = pawFur(rnd);
@@ -354,7 +363,7 @@ const Model = (() => {
         flow = add(flow, [(rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3]);
         flow = norm(sub(flow, scl(n, dot(flow, n))));
         const bw = top2([[V.bw[ia * 3], V.bw[ia * 3 + 2] * r0], [V.bw[ia * 3 + 1], (1 - V.bw[ia * 3 + 2]) * r0], [V.bw[ib * 3], V.bw[ib * 3 + 2] * r1], [V.bw[ib * 3 + 1], (1 - V.bw[ib * 3 + 2]) * r1], [V.bw[ic * 3], V.bw[ic * 3 + 2] * r2], [V.bw[ic * 3 + 1], (1 - V.bw[ic * 3 + 2]) * r2]]);
-        const j = 0.86 + rnd() * 0.3;
+        const j = 0.78 + rnd() * 0.42;
         fur.push({ p, n, flow, bw, pouch, len: f.len * (0.8 + rnd() * 0.45), wid: f.wid * (0.85 + rnd() * 0.3), lean: clamp(f.lean + (rnd() - 0.5) * 0.12, 0, 1), col: f.col.map(x => clamp(x * j, 0, 1)), tip: f.tip.map(x => clamp(x * j, 0, 1)), band: f.band, under: f.under });
       }
     }
@@ -403,7 +412,7 @@ const Model = (() => {
       arr.forEach((h, i) => {
         const o = i * STR / 4;
         f32.set(h.p, o); f32.set(h.n, o + 3); f32.set(h.flow, o + 6);
-        f32[o + 9] = h.bw[0]; f32[o + 10] = h.bw[1]; f32[o + 11] = h.bw[2]; f32[o + 12] = (h.pouch ? 1 : 0) + (h.flag || 0);
+        f32[o + 9] = h.bw[0]; f32[o + 10] = h.bw[1]; f32[o + 11] = h.bw[2]; f32[o + 12] = Math.min(h.pouch || 0, 0.99) + (h.flag || 0);
         f32[o + 13] = h.len; f32[o + 14] = h.wid; f32[o + 15] = h.lean; f32[o + 16] = rnd();
         const b = i * STR + 68;
         u8[b] = h.col[0] * 255; u8[b + 1] = h.col[1] * 255; u8[b + 2] = h.col[2] * 255; u8[b + 3] = h.band * 255;

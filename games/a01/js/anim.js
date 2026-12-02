@@ -79,14 +79,14 @@ const Chip = (() => {
       list.forEach((a, k) => {
         if (!a.free) { const tp = slotPos(side, k, list.length); for (let c = 0; c < 3; c++) a.pos[c] += (tp[c] - a.pos[c]) * (1 - Math.exp(-dt * 9)); a.r += (SLOT[k][3] - a.r) * (1 - Math.exp(-dt * 8)); }
         // wobble: the load lags behind when the head moves
-        for (let c = 0; c < 3; c++) { a.jv[c] += (-a.j[c] * 420 - a.jv[c] * 16 - al[c] * 0.5) * dt; a.j[c] = clamp(a.j[c] + a.jv[c] * dt, -0.3, 0.3); }
+        for (let c = 0; c < 3; c++) { a.jv[c] = (a.jv[c] + dt * (-a.j[c] * 420 - al[c] * 0.5)) / (1 + 16 * dt + 420 * dt * dt); a.j[c] = clamp(a.j[c] + a.jv[c] * dt, -0.3, 0.3); }
         const p = add(a.pos, a.j), w = mpt(hm, p);
         out[n * 4] = w[0]; out[n * 4 + 1] = w[1]; out[n * 4 + 2] = w[2]; out[n * 4 + 3] = a.r + 0.1; n++;
         if (!a.free) { cx = add(cx, p); cnt++; }
       });
       if (cnt >= 2) { // the sac skin spans between the lumps
-        const c = scl(cx, 1 / cnt); c[2] -= 0.42 * sg; const w = mpt(hm, c);
-        out[n * 4] = w[0]; out[n * 4 + 1] = w[1]; out[n * 4 + 2] = w[2]; out[n * 4 + 3] = 0.72 + 0.3 * cnt; n++;
+        const c = scl(cx, 1 / cnt); c[2] -= 0.55 * sg; const w = mpt(hm, c);
+        out[n * 4] = w[0]; out[n * 4 + 1] = w[1]; out[n * 4 + 2] = w[2]; out[n * 4 + 3] = 0.62 + 0.2 * cnt; n++;
       }
     }
     S.pouchN = n;
@@ -96,8 +96,8 @@ const Chip = (() => {
   const tmpPose = { pel: [0, 0, 0], A: [0, 0, 0, 0, 0], Y: [0, 0, 0, 0, 0], roll0: 0, rollH: 0 };
   function solve(dt) {
     const x = S.x, v = S.v, g = S.goal, w = S.w, z = 0.82;
-    const sub2 = dt > 0.02 ? 2 : 1, h = dt / sub2;
-    for (let s2 = 0; s2 < sub2; s2++) for (let c = 0; c < I.N; c++) { const a = -2 * z * w * v[c] - w * w * (x[c] - g[c]); v[c] += a * h; x[c] += v[c] * h; }
+    const sub2 = dt > 0.02 ? 2 : 1, h = dt / sub2, den = 1 / (1 + 2 * z * w * h + w * w * h * h);
+    for (let s2 = 0; s2 < sub2; s2++) for (let c = 0; c < I.N; c++) { v[c] = (v[c] + h * w * w * (g[c] - x[c])) * den; x[c] += v[c] * h; }
     const ad = S.add;
     // look: head turns in quick snaps
     const L = S.look; let ty = 0, tp = x[I.A + 4] + ad[I.A + 4];

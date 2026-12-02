@@ -113,9 +113,10 @@ const M = (() => {
     return mix(mix(hash2(ix, iy), hash2(ix + 1, iy), ux), mix(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), ux), uy);
   };
   // critically-damped-ish spring: returns [x, v]
+  // implicit (always stable) damped spring: returns [x, v]
   const spring = (x, v, target, w, z, dt) => {
-    const a = -2 * z * w * v - w * w * (x - target);
-    v += a * dt; x += v * dt; return [x, v];
+    v = (v + dt * w * w * (target - x)) / (1 + 2 * z * w * dt + w * w * dt * dt);
+    return [x + v * dt, v];
   };
   const damp = (x, target, rate, dt) => x + (target - x) * (1 - Math.exp(-rate * dt));
   const ease = t => t * t * (3 - 2 * t);
