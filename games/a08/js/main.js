@@ -33,7 +33,8 @@
   // ---------------- view ----------------
   let Wd = 2, Hd = 2, dpr = 1, renderScale = 1;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2) * renderScale;
+    // sharp on a retina tablet, but never more pixels than the fur can be drawn into smoothly
+    dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4.6e6 / Math.max(1, window.innerWidth * window.innerHeight))) * renderScale;
     Wd = canvas.width = Math.max(2, Math.round(window.innerWidth * dpr));
     Hd = canvas.height = Math.max(2, Math.round(window.innerHeight * dpr));
   }
@@ -47,18 +48,22 @@
   let time = 0, expo = 1;
 
   function camUpdate(dt, snap) {
-    const gp = glider.pos, dist = V.dist(gp, cam.pos);
+    const gp = glider.pos, dist = V.dist(gp, W.camPos);
     const farK = smooth(110, 420, dist);
-    const tgtT = V.lerp(careTgt(), gp, farK);
-    const fovT = lerp(24, 8.5, smooth(140, 820, dist)) * DEG;
+    // far away we frame it a little off-centre so the moon shares the picture
+    const tgtT = V.lerp(careTgt(), V.add(gp, [-13 * farK, 3 * farK, 0]), farK);
+    // long lens that opens as it comes closer: its size on screen only ever grows on the way in
+    const fovT = 2 * Math.atan(0.2126 * Math.pow(Math.max(dist, 78) / 78, -0.6));
     const blurT = 1 - smooth(130, 620, dist);
     const k = snap ? 1 : 1 - Math.exp(-(2.2 + farK * 3.5) * dt);
     cam.tgt = V.lerp(cam.tgt, tgtT, k);
-    cam.fov = lerp(cam.fov, fovT, snap ? 1 : 1 - Math.exp(-2.4 * dt));
+    cam.fov = lerp(cam.fov, fovT, snap ? 1 : 1 - Math.exp(-3.2 * dt));
     cam.blur = lerp(cam.blur, blurT, snap ? 1 : 1 - Math.exp(-3 * dt));
     expo = lerp(expo, lerp(1.0, 2.1, smooth(200, 800, dist)), snap ? 1 : 1 - Math.exp(-2 * dt));
-    // a hand-held breath of movement so the frame is never dead still
-    cam.pos = V.add(W.camPos, [Math.sin(time * 0.31) * 0.35, Math.sin(time * 0.23 + 1) * 0.25, 0]);
+    // the viewer straightens up to watch it out over the garden (and so sees past the near branch);
+    // plus a hand-held breath of movement so the frame is never dead still
+    cam.crane = lerp(cam.crane || 0, W.craneY * smooth(100, 500, dist), snap ? 1 : 1 - Math.exp(-4 * dt));
+    cam.pos = V.add(W.camPos, [Math.sin(time * 0.31) * 0.35, cam.crane + Math.sin(time * 0.23 + 1) * 0.25, 0]);
     const aspect = Wd / Hd;
     let fov = cam.fov;
     if (aspect < 1.3) fov = 2 * Math.atan(Math.tan(fov / 2) * 1.3 / aspect);
@@ -145,7 +150,6 @@
       glider.lookPoint = W.camPos;
       glider.earFoldT = 0;
       if (A8.audio) A8.audio.land(1);
-      if (A8.foods) A8.foods.refill();
     } else {
       glider.farAnchor = scene.trunkAt(farLow);
       glider.cling.climb = 0;
@@ -154,14 +158,20 @@
       glider.lookPoint = null;
       D.phase = 'farwait'; D.t = 0;
       if (A8.audio) A8.audio.land(0.25);
+      if (A8.foods) A8.foods.refill();
     }
   };
+  const IN_DUR = 4.0;
   function startIn() {
-    const a = glider.farAnchor, from = V.add(V.add(a.p, [0, glider.cling.climb, 0]), V.mul(a.n, 3));
-    glider.heading = Math.atan2(-(perchPos()[2] - from[2]), perchPos()[0] - from[0]);
-    glider.startFlight(from, perchPos(), 'in', 3.2);
+    const a = glider.farAnchor, from = V.add(V.add(a.p, [0, glider.cling.climb, 0]), V.mul(a.n, 3)), to = perchPos();
+    glider.heading = Math.atan2(-(to[2] - from[2]), to[0] - from[0]);
+    // the glide home is aimed so that, seen from the balcony, it sails straight across the moon
+    const eye = V.add(W.camPos, [0, W.craneY, 0]);
+    const zM = lerp(from[2], to[2], 0.27), via = V.mad(eye, MOON, (eye[2] - zM) / -MOON[2]);
+    glider.prepBob = 0;
+    glider.startFlight(from, to, 'in', IN_DUR, via);
     D.phase = 'in'; D.t = 0;
-    if (A8.audio) A8.audio.whoosh(3.2, true);
+    if (A8.audio) A8.audio.whoosh(IN_DUR, true);
   }
   function startOut() {
     D.phase = 'prep'; D.t = 0; D.act = null;
@@ -233,7 +243,10 @@
     glider.limbSwayY = sway;
     if (D.phase === 'intro') {
       glider.lookPoint = W.camPos;
-      if (D.t > num('intro', 2.6)) startIn();
+      const T = num('intro', 2.8);
+      // it sizes up the jump: little side-to-side head bobs to judge the distance
+      glider.prepBob = D.t > T - 1.0 ? Math.sin((D.t - (T - 1.0)) * 12) * 0.2 : 0;
+      if (D.t > T) startIn();
     } else if (D.phase === 'care') {
       D.careT += dt; D.sinceGlide += dt;
       const interacting = A8.care && A8.care.tick(dt);
@@ -264,7 +277,9 @@
         glider.squash.x = 0.25 * (1 - hop);
       }
       if (D.t > 2.2) glider.lookPoint = W.camPos;
-      if (D.t > num('farwait', 4.6)) startIn();
+      const T = num('farwait', 5.0);
+      glider.prepBob = D.t > T - 0.9 ? Math.sin((D.t - (T - 0.9)) * 12) * 0.2 : 0;
+      if (D.t > T) startIn();
     }
   }
 
@@ -287,7 +302,7 @@
     ptr.down = true; ptr.id = e.pointerId; ptr.x = ptr.sx = e.clientX; ptr.y = ptr.sy = e.clientY; ptr.moved = 0; ptr.t0 = time; ptr.mode = null;
     if (A8.audio) A8.audio.unlock();
     if (D.phase === 'intro') { D.t = 99; return; }
-    if (D.phase === 'farwait') { D.t = Math.max(D.t, 3.9); return; }
+    if (D.phase === 'farwait') { D.t = Math.max(D.t, 4.1); return; }
     if (D.phase !== 'care') return;
     if (A8.care && A8.care.down(e.clientX, e.clientY)) { ptr.mode = 'care'; return; }
     ptr.mode = 'bg';
@@ -299,6 +314,7 @@
     if (ptr.mode === 'care' && A8.care) A8.care.move(e.clientX, e.clientY);
   }
   function onUp(e) {
+    if (A8.audio) A8.audio.unlock();
     if (!ptr.down || e.pointerId !== ptr.id) return;
     ptr.down = false;
     if (ptr.mode === 'care' && A8.care) A8.care.up(e.clientX, e.clientY);
@@ -322,7 +338,7 @@
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
-  A8.game = { D, cam, screenOf, rayOf, startOut, endAct, startAct, hitGlider, swaySpring, perchX, get time() { return time; }, addGust(g) { gust = Math.max(gust, g); } };
+  A8.game = { D, cam, screenOf, rayOf, startOut, endAct, startAct, hitGlider, swaySpring, perchX, step: (dt) => step(dt), get time() { return time; }, addGust(g) { gust = Math.max(gust, g); } };
 
   // ---------------- frame ----------------
   function step(dt) {

@@ -10,7 +10,8 @@
   const W = (A8.W = {
     camPos: [0, 8, 78],
     groundY: -420,
-    moonDir: V.norm([Math.sin(0.176) * Math.cos(0.122), Math.sin(0.122), -Math.cos(0.176) * Math.cos(0.122)]),
+    moonDir: V.norm([Math.sin(0.200) * Math.cos(0.125), Math.sin(0.125), -Math.cos(0.200) * Math.cos(0.125)]),
+    craneY: 34,   // the viewer rises a little to follow the glider out over the garden
     lampPos: [-70, 85, 150],
     farTree: { x: 230, z: -880 },
     rail: { y: -4.6, z0: 8.5, z1: 22 },
@@ -120,7 +121,9 @@ void main(){
   vec2 q = vec2(dot(d,mx), dot(d,my))/mr;
   float disc = smoothstep(1.0, 0.94, length(q))*step(0.0, md);
   float maria = smoothstep(0.42,0.62,fbm(vec3(q*1.6+vec2(2.0,5.0), 3.0)));
-  vec3 moon = vec3(1.0,0.97,0.9)*(5.5 - 2.2*maria)*(0.75+0.25*sqrt(max(0.0,1.0-dot(q,q))));
+  // seen through the long lens it is exposed for its own surface (the seas show); out of focus it simply glows
+  float mk = mix(5.5, 0.95, smoothstep(0.35,1.0,uStar));
+  vec3 moon = vec3(1.0,0.97,0.9)*mk*(1.0 - 0.55*maria)*(0.75+0.25*sqrt(max(0.0,1.0-dot(q,q))));
   col = mix(col, moon, disc*(1.0-cl*0.55));
   // far tree line on the horizon
   float yaw = atan(d.x, -d.z);

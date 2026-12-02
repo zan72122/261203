@@ -85,10 +85,12 @@
   Glider.prototype.setMode = function (m) { this.mode = m; this.mt = 0; };
 
   // ---- flights ----
-  Glider.prototype.startFlight = function (from, to, kind, dur) {
+  Glider.prototype.startFlight = function (from, to, kind, dur, via) {
     const d = V.sub(to, from), dh = [d[0], 0, d[2]], D = V.len(dh), dir = V.mul(dh, 1 / (D || 1));
-    const c1 = V.add(V.mad(from, dir, D * 0.22), [0, 55, 0]);
+    let c1 = V.add(V.mad(from, dir, D * 0.22), [0, 55, 0]);
     const c2 = V.add(V.mad(to, dir, -D * 0.24), [0, kind === 'out' ? -28 : -22, 0]);
+    // optional way-point the curve must pass through at u = 0.3
+    if (via) c1 = V.mul(V.sub(V.sub(V.sub(via, V.mul(from, 0.343)), V.mul(c2, 0.189)), V.mul(to, 0.027)), 1 / 0.441);
     this.flight = { a: from.slice(), b: c1, c: c2, d: to.slice(), t: 0, dur, kind, dir, D };
     this.setMode('glide');
     this.rig.pose.billow = 0;
@@ -275,7 +277,7 @@
     ts.droop = lerp(0.85, 0.55, sit); ts.curl = lerp(0.0, -0.25, sit) + this.tailFlick * 0.5;
     ts.side = Math.sin(t * 0.55) * 0.35 + wob(t * 0.3, 3) * 0.25 + this.tailFlick * Math.sin(t * 20) * 0.5;
     ts.stiff = 0.16;
-    P.billow = 0; P.flutter = 0;
+    P.billow = 0; P.flutter = 0; P.memFold = 1;
     this.pos = V.add(O, [0, 3.2 + sit * 1.5, 0]);
     this.applyFace(dt);
   };
@@ -332,7 +334,7 @@
       L.hd = Q.rot(pq, V.lerp([0.6, -0.6, 0.3 * s], lD.d[2], sp)); L.hu = Q.rot(pq, [0, 1, 0]); L.curl = lerp(0.6, 0.0, sp);
       this.handT[si] = A.t.slice(); this.footT[si] = L.t.slice();
     }
-    P.billow = sp * (1.0 + 0.25 * Math.sin(t * 7));
+    P.billow = sp * (1.0 + 0.25 * Math.sin(t * 7)); P.memFold = 1 - sat(sp * 2.5);
     P.flutter = sp * (0.35 + 0.3 * (1 - flare));
     const ts = rig.tailShape;
     ts.droop = lerp(0.3, 0.0, sp); ts.curl = flare * 0.3; ts.side = Math.sin(t * 2.3) * 0.25 * sp; ts.stiff = lerp(0.3, 0.75, sp);
@@ -373,7 +375,7 @@
     }
     const ts = rig.tailShape;
     ts.droop = 0.9; ts.curl = 0; ts.side = Math.sin(t * 0.9) * 0.3; ts.stiff = 0.2;
-    P.billow = 0; P.flutter = 0;
+    P.billow = 0; P.flutter = 0; P.memFold = 1;
     this.pos = V.add(surf, V.mul(n, 3));
     this.earFoldT = 0;
     this.applyFace(dt);

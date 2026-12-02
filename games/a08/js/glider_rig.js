@@ -190,9 +190,10 @@
       const Sx = this.bindToWorld(at.S.b, at.S.p), H = this.bindToWorld(at.H.b, at.H.p), Bmid = this.bindToWorld(at.Bm.b, at.Bm.p);
       // outer corners sit on the little-finger side of the wrist and on the ankle
       const hq = this.wq[(si ? B.armL : B.armR) + 2], fq = this.wq[(si ? B.legL : B.legR) + 2];
-      const W = V.add(arm.W, Q.rot(hq, [0.25, -0.05, 0.25 * s]));
-      const A = V.add(leg.W, Q.rot(fq, [-0.2, -0.05, 0.2 * s]));
-      const E = arm.E, K = leg.E;
+      const E = arm.E, K = leg.E, fold = P.memFold || 0;
+      // at rest the patagium gathers into a loose fold from elbow to knee instead of following the paws
+      const W = V.lerp(V.add(arm.W, Q.rot(hq, [0.25, -0.05, 0.25 * s])), V.lerp(E, arm.W, 0.22), fold);
+      const A = V.lerp(V.add(leg.W, Q.rot(fq, [-0.2, -0.05, 0.2 * s])), V.lerp(K, leg.W, 0.3), fold);
       const ctl = V.sub(V.mul(Bmid, 2), V.mul(V.add(Sx, H), 0.5));
       const o = si * 21, pts = [Sx, E, W, H, K, A, ctl];
       for (let i = 0; i < 7; i++) { this.mem[o + i * 3] = pts[i][0]; this.mem[o + i * 3 + 1] = pts[i][1]; this.mem[o + i * 3 + 2] = pts[i][2]; }
@@ -203,7 +204,7 @@
       if (V.dot(up, bu) < 0.15) up = V.norm(V.add(up, V.mul(bu, 0.6 - V.dot(up, bu))));
       this.memUp[si * 3] = up[0]; this.memUp[si * 3 + 1] = up[1]; this.memUp[si * 3 + 2] = up[2];
       const span = V.dist(W, Sx) * V.dist(A, H);
-      const taut = sat((span / this.restSpan[si] - 0.25) / 0.6);
+      const taut = sat((span / this.restSpan[si] - 0.25) / 0.6) * (1 - fold);
       const slack = (1 - taut);
       this.memPar[si * 4] = slack * 0.75;
       this.memPar[si * 4 + 1] = P.billow * taut;

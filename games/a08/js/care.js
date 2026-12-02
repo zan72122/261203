@@ -126,21 +126,29 @@
     this.eat = { it, phase: 'take', t: 0, n: 0, shift: 0, bitten: false };
     glider.reach.p = null; glider.sitT = 1; glider.holdT = 1; glider.holdW = it.kd.holdW;
     glider.xT = glider.x;
-    glider.headingT = -0.6;
+    glider.headingT = -0.78;
     glider.earFoldT = 0.2;
     if (A8.audio) A8.audio.chirp(0.8);
   };
 
   // where a held piece sits: cradled between the paws, just under the mouth
   Care.prototype.heldPose = function (e) {
-    const { glider, rig } = this.app, it = e.it;
-    const hp = glider.holdPoint || glider.pos;
-    const cq = rig.wq[rig.B.chest];
-    let q;
-    if (it.kind === 'apple') q = Q.mul(cq, Q.mul(Q.axis([1, 0, 0], Math.PI / 2), Q.axis([0, 1, 0], -0.9)));
-    else q = Q.mul(cq, Q.axis(V.norm([0.3, 1, 0.2]), e.n * 1.25 + 0.4));
-    const lat = Q.rot(cq, [0, 0, 1]);
-    return { p: V.mad(hp, lat, e.shift), q };
+    const { glider, rig } = this.app, it = e.it, k = it.kd.k;
+    const hfw = rig.headDir([1, 0, 0]), hup = rig.headDir([0, 1, 0]), hx = rig.headDir([0, 0, 1]);
+    const low = (1 - glider.nibble) * 0.3;      // lowered a touch between bites, lifted to the teeth for each one
+    if (k === 0) {
+      // apple wedge held like corn on the cob: long axis across the paws, core edge at the teeth, skin outward
+      const X = V.norm(V.add(V.mul(hfw, 0.62), V.mul(hup, -0.78)));
+      const q = Q.fromAxes(X, hx, V.cross(X, hx));
+      const p = V.add(rig.headPoint([4.5, -0.95 - low, 0]), V.add(V.mul(hx, e.shift), V.mul(X, -e.n * 0.2)));
+      return { p, q };
+    }
+    const hq = rig.wq[rig.B.head];
+    if (k === 1) {
+      const q = Q.mul(hq, Q.mul(Q.axis([0, 0, 1], -0.5), Q.axis(V.norm([0.25, 1, 0.1]), e.n * 1.3 + 0.4)));
+      return { p: rig.headPoint([4.78 - e.n * 0.1, -1.32 - low + e.n * 0.07, 0]), q };
+    }
+    return { p: rig.headPoint([4.55, -1.0 - low, 0]), q: Q.mul(hq, Q.axis([0, 0, 1], -0.6)) };
   };
 
   Care.prototype.tick = function (dt) {
@@ -213,7 +221,10 @@
       e.t += dt;
       const held = this.heldPose(e);
       glider.sitT = 1; glider.holdT = 1; glider.holdW = kd.holdW * it.scale;
-      glider.lookPoint = V.add(held.p, [0, -1.2, 0]);
+      // it keeps its face toward us while it eats, with small glances about
+      const gt = game.time;
+      glider.lookPoint = [W.camPos[0] + 16 * Math.sin(gt * 0.53) + 6, W.camPos[1] - 14 + 6 * Math.sin(gt * 0.37 + 1), W.camPos[2]];
+      glider.headingT = -0.78;
       glider.sniff = 0.3;
       if (e.phase === 'take') {
         const u = sat(e.t / 0.4), k = u * u * (3 - 2 * u);
@@ -229,9 +240,8 @@
           e.bitten = true;
           if (kd.k === 2) { e.phase = 'gulp'; e.t = 0; }
           else {
-            // carve the bite where the teeth are: top of the piece, nearest the mouth
-            const top = V.add(it.p, V.mul(V.norm(V.sub(mouth, it.p)), kd.r * 0.82 * it.scale));
-            foods.bite(it, V.lerp(top, mouth, 0.25), kd.biteR);
+            // carve the bite exactly where the teeth are
+            foods.bite(it, rig.headPoint([4.05, -0.5, 0]), kd.biteR * (1 + e.n * 0.05));
             if (fx) fx.burst(mouth, kd.k === 0 ? 5 : 3, kd.k === 0 ? [0.95, 0.9, 0.7] : [0.75, 0.9, 0.5], 22, kd.k === 0 ? 0.07 : 0.055);
           }
           if (A8.audio) A8.audio.crunch(kd.k);
@@ -240,7 +250,7 @@
           e.t = 0; e.bitten = false; e.n++;
           // turn / slide the piece so fresh food comes to the mouth
           if (kd.k === 0) e.shift = [0, 0.62, -0.62, 1.15, -1.15, 0.3, -0.3][e.n % 7] || 0;
-          it.scale = lerp(1, 0.8, e.n / kd.bites);
+          it.scale = lerp(1, 0.86, e.n / kd.bites);
           if (e.n >= kd.bites) { e.phase = 'gulp'; }
         }
       } else if (e.phase === 'gulp') {
