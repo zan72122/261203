@@ -7,7 +7,7 @@
   const SH_SIZE = 2048;
   const SUN = M.norm([-0.60, 0.66, -0.40]);
   W.SUN = SUN;
-  W.DISH = { pos: [-1.42, 0, 0.78], r: 0.34 };
+  W.DISH = { pos: [-0.98, 0, 1.02], r: 0.34 };
   W.BALL_R = 0.135;
   let P = {}, B = {}, T = {}, F = {};
   let shadowM, lightVP;
@@ -177,7 +177,6 @@
 
     G.use(Hog.P.rigid.main); setCommon(); G.sets({ uJaw: 0, uSniff: 0, uJawHinge: [0, 0, 0], uLid: [2, -2, 0, 0], uTwo: 0 });
     drawProps(st);
-    if (st.held) W.drawTreat(st.held);
 
     Hog.draw('main', st.pose, setCommon);
 

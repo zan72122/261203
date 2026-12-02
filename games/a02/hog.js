@@ -8,7 +8,7 @@
   // body proportions (1 unit ~ 16cm): half-length, half-height, half-width, ball radius
   const DIM = (Hog.DIM = [0.50, 0.30, 0.35, 0.365]);
   const LH = 0.47;             // head length
-  const SPINE_LEN = 0.118, SPINE_W = 0.0072;
+  const SPINE_LEN = 0.118, SPINE_W = 0.0086;
   Hog.SPINE_LEN = SPINE_LEN;
   const HIPS = (Hog.HIPS = [[0.22, -0.15, 0.15], [0.22, -0.15, -0.15], [-0.25, -0.14, 0.19], [-0.25, -0.14, -0.19]]);
   Hog.FEET_REST = [[0.29, 0, 0.17], [0.29, 0, -0.17], [-0.27, 0, 0.215], [-0.27, 0, -0.215]];
@@ -43,19 +43,19 @@
     return { p, n, fwd: M.norm(dt) };
   }
   Hog.headPt = headPt;
-  const EYE_T = 0.50, EYE_PSI = 0.60, EYE_R = 0.037;
-  const EAR_T = 0.215, EAR_PSI = 0.98, EAR_R = 0.066;
+  const EYE_T = 0.53, EYE_PSI = 0.56, EYE_R = 0.039;
+  const EAR_T = 0.335, EAR_PSI = 0.74, EAR_R = 0.088;
   const JAW_PSI0 = 0.40, JAW_T0 = 0.50, JAW_T1 = 0.945;
   const JAW_HINGE = [LH * 0.50, -0.055, 0];
 
   function faceColor(t, psi) {
     const s = Math.sin(psi);
-    let c = [0.97, 0.94, 0.87];
-    const mask = M.smooth(0.50, 0.74, t) * M.smooth(-0.35, 0.35, s);
-    c = M.mix3(c, [0.72, 0.57, 0.43], mask * 0.85);
-    c = M.mix3(c, [0.46, 0.34, 0.27], M.smooth(0.88, 0.99, t) * M.smooth(-0.6, 0.2, s));
+    let c = [0.87, 0.83, 0.74];
+    const mask = M.smooth(0.40, 0.75, t) * M.smooth(-0.75, 0.05, s);
+    c = M.mix3(c, [0.64, 0.50, 0.37], mask * 0.62);
+    c = M.mix3(c, [0.36, 0.25, 0.19], M.smooth(0.86, 0.99, t) * M.smooth(-0.7, 0.1, s));
     const fore = M.smooth(0.42, 0.12, t) * M.smooth(0.2, 0.9, s);
-    c = M.mix3(c, [0.80, 0.70, 0.58], fore * 0.6);
+    c = M.mix3(c, [0.70, 0.60, 0.48], fore * 0.6);
     return c;
   }
 
@@ -87,7 +87,7 @@
 
     // ---- spines: jittered golden-angle lattice on the rest cap ----
     {
-      const N = 7600, arr = [], ga = PI * (3 - Math.sqrt(5));
+      const N = 7000, arr = [], ga = PI * (3 - Math.sqrt(5));
       const cmin = Math.cos(2.12);
       for (let i = 0; i < N; i++) {
         const cz = 1 - (i + 0.5) / N * (1 - cmin);
@@ -114,12 +114,12 @@
     // ---- belly / skirt fur ----
     {
       const arr = []; let n = 0;
-      while (n < 15000) {
+      while (n < 24000) {
         const cz = rnd() * 2 - 1, th = Math.acos(cz), ph = rnd() * PI * 2 - PI;
         const t0 = theta0(ph);
         if (th < t0 * 0.90) continue;
         if (cz < -0.86 && rnd() < 0.7) continue;        // bottom of belly is rarely seen
-        arr.push(th, ph, 0.040 + rnd() * 0.030, rnd(), rnd() * 2 - 1, rnd() * 2 - 1, rnd(), 0.0050 + rnd() * 0.003);
+        arr.push(th, ph, 0.040 + rnd() * 0.034, rnd(), rnd() * 2 - 1, rnd() * 2 - 1, rnd(), 0.0036 + rnd() * 0.002);
         n++;
       }
       B.bfurInst = G.buffer(new Float32Array(arr)); B.bfurN = n;
@@ -128,7 +128,7 @@
     {
       const m = Mesh.grid(32, 30, (u, v) => {
         const psi = u * PI * 2, t = v, p = headPt(t, psi), fc = faceColor(t, psi);
-        return { p, c: [fc[0] * 0.80, fc[1] * 0.76, fc[2] * 0.70, 0.25], w: [0, M.smooth(0.55, 1.0, t)] };
+        return { p, c: [fc[0] * 0.66, fc[1] * 0.61, fc[2] * 0.55, 0.25], w: [0, M.smooth(0.55, 1.0, t)] };
       }, { wrapU: true, flip: true });
       // mouth roof patch (shown only when the jaw swings down)
       const roof = Mesh.grid(8, 8, (u, v) => {
@@ -163,7 +163,7 @@
         const p = [C[0] + d[0] * R[0], C[1] + d[1] * R[1], C[2] + d[2] * R[2]];
         const nl = Math.max(M.dot(d, M.norm([0.72, 0.02, 0.69])), M.dot(d, M.norm([0.72, 0.02, -0.69])));
         const dark = M.smooth(0.93, 0.975, nl);
-        const col = M.mix3([0.14, 0.085, 0.075], [0.015, 0.01, 0.01], dark);
+        const col = M.mix3([0.050, 0.034, 0.032], [0.008, 0.006, 0.006], dark);
         return { p, n: M.norm([d[0] / R[0], d[1] / R[1], d[2] / R[2]]), c: col.concat([dark * 0.5]), w: [0, 1] };
       });
       B.nose = Mesh.build(m.verts, m.idx);
@@ -181,11 +181,11 @@
         const th = v * PI, ph = u * PI * 2, s = Math.sin(th), d = [s * Math.cos(ph), Math.cos(th), s * Math.sin(ph)];
         return { p: [c[0] + d[0] * r[0], c[1] + d[1] * r[1], c[2] + d[2] * r[2]], n: M.norm([d[0] / r[0], d[1] / r[1], d[2] / r[2]]), c: col };
       });
-      parts.push(ell([0.0, 0.016, 0], [0.036, 0.017, 0.027], [0.93, 0.70, 0.64, 0]));
+      parts.push(ell([0.0, 0.016, 0], [0.036, 0.017, 0.027], [0.80, 0.58, 0.53, 0]));
       for (let k = 0; k < 4; k++) {
         const a = (k - 1.5) * 0.36;
-        parts.push(ell([0.034 * Math.cos(a) + 0.006, 0.010, 0.036 * Math.sin(a)], [0.018, 0.009, 0.0078], [0.95, 0.74, 0.69, 0]));
-        parts.push(ell([0.052 * Math.cos(a) + 0.006, 0.006, 0.054 * Math.sin(a)], [0.007, 0.004, 0.0035], [0.97, 0.93, 0.86, 0]));
+        parts.push(ell([0.034 * Math.cos(a) + 0.006, 0.010, 0.036 * Math.sin(a)], [0.018, 0.009, 0.0078], [0.82, 0.61, 0.56, 0]));
+        parts.push(ell([0.052 * Math.cos(a) + 0.006, 0.006, 0.054 * Math.sin(a)], [0.007, 0.004, 0.0035], [0.86, 0.82, 0.74, 0]));
       }
       const m = Mesh.merge(parts); B.paw = Mesh.build(m.verts, m.idx);
     }
@@ -194,7 +194,7 @@
       const m = Mesh.grid(18, 6, (u, v) => {
         const a = u * PI * 2, r = v;
         const p = [EAR_R * r * Math.cos(a), EAR_R * r * Math.sin(a) * 1.08, -0.020 * (1 - r * r) + 0.004 * r * r];
-        const col = M.mix3([0.70, 0.46, 0.41], [0.50, 0.35, 0.29], M.smooth(0.6, 1.0, r));
+        const col = M.mix3([0.62, 0.40, 0.36], [0.40, 0.28, 0.23], M.smooth(0.6, 1.0, r));
         return { p, c: col.concat([0.25 * (1 - r)]) };
       }, { wrapU: true });
       B.ear = Mesh.build(m.verts, m.idx);
@@ -205,7 +205,7 @@
       const eyeC = [headFrame(EYE_T, EYE_PSI).p, headFrame(EYE_T, PI - EYE_PSI).p];
       const push = (root, len, dir, wid, nrm, rw, col, sw) => { arr.push(root[0], root[1], root[2], len, dir[0], dir[1], dir[2], wid, nrm[0], nrm[1], nrm[2], rw, col[0], col[1], col[2], sw); n++; };
       let guard = 0;
-      while (n < 9000 && guard++ < 200000) {
+      while (n < 17000 && guard++ < 400000) {
         const t = 0.10 + Math.pow(rnd(), 0.8) * 0.885, psi = rnd() * PI * 2;
         const r = M.spline(PROF, t); if (rnd() > (r[0] + r[1]) / 0.38 + 0.12) continue;
         const s = Math.sin(psi);
@@ -215,20 +215,20 @@
         const de = Math.min(M.len(M.sub(fr.p, eyeC[0])), M.len(M.sub(fr.p, eyeC[1])));
         if (de < EYE_R * 0.86) continue;
         let col = faceColor(t, psi);
-        const rim = 1 - M.smooth(EYE_R * 0.9, EYE_R * 1.7, de);
-        col = M.mix3(col, [0.30, 0.21, 0.16], rim * 0.75);
+        const rim = 1 - M.smooth(EYE_R * 0.9, EYE_R * 1.35, de);
+        col = M.mix3(col, [0.34, 0.25, 0.19], rim * 0.55);
         const back = M.mul(fr.fwd, -1), bt = M.cross(fr.n, back);
         const el = M.lerp(0.26, 0.62, M.smooth(0.9, 0.3, t)) + (rnd() - 0.5) * 0.2;
-        const j = (rnd() - 0.5) * 0.7;
+        const j = (rnd() - 0.5) * 0.9;
         let dir = M.norm(M.add(M.add(M.mul(back, Math.cos(el)), M.mul(fr.n, Math.sin(el))), M.mul(bt, j)));
         if (s < -0.2) dir = M.norm(M.add(dir, [0, -0.25, 0]));
         let len = M.lerp(0.013, 0.058, M.smooth(0.97, 0.30, t)) * (0.75 + rnd() * 0.5) * (1 - 0.5 * rim);
-        const wid = M.lerp(0.0030, 0.0056, M.smooth(0.95, 0.4, t));
+        const wid = M.lerp(0.0024, 0.0040, M.smooth(0.95, 0.4, t));
         push(fr.p, len, dir, wid, fr.n, rnd(), col, M.smooth(0.55, 1.0, t));
       }
       // jaw / chin fur
       let nj = 0;
-      while (nj < 1100) {
+      while (nj < 1800) {
         const u = rnd(), v = rnd();
         const psi = PI + JAW_PSI0 + u * (PI - 2 * JAW_PSI0), t = JAW_T0 + v * (JAW_T1 - JAW_T0);
         const sc = 1.05 * (1 - 0.5 * M.smooth(0.85, 1.0, v)), e = 0.004;
@@ -236,7 +236,7 @@
         const dt = M.sub(headPt(t + e, psi, sc), headPt(t - e, psi, sc)), dp = M.sub(headPt(t, psi + e, sc), headPt(t, psi - e, sc));
         const nn = M.norm(M.cross(dt, dp)), back = M.norm(M.mul(dt, -1));
         const dir = M.norm(M.add(M.add(M.mul(back, 0.85), M.mul(nn, 0.45)), [0, -0.2, (rnd() - 0.5) * 0.5]));
-        push(p, 0.022 + rnd() * 0.022, dir, 0.0042, nn, rnd() + 2, [0.96, 0.93, 0.87], 0);
+        push(p, 0.022 + rnd() * 0.022, dir, 0.0034, nn, rnd() + 2, [0.87, 0.83, 0.75], 0);
         nj++;
       }
       // ear-edge tufts
@@ -339,8 +339,8 @@
       const ankle = [foot[0] - fwd[0] * 0.02, foot[1] + 0.03, foot[2] - fwd[2] * 0.02];
       const mid = M.mix3(hip, ankle, 0.5);
       const knee = [mid[0] + fwd[0] * (front ? 0.02 : -0.04), mid[1] + 0.01, mid[2] + fwd[2] * (front ? 0.02 : -0.04)];
-      drawMesh(B.cone, tubeMat(hip, knee, 0.055), [0.86, 0.79, 0.69, 1], [0.05, 0.9, 0.0, 0]);
-      drawMesh(B.cone, tubeMat(knee, ankle, 0.034), [0.92, 0.74, 0.68, 1], [0.08, 0.7, 0.15, 0]);
+      drawMesh(B.cone, tubeMat(hip, knee, 0.050), [0.66, 0.60, 0.50, 1], [0.03, 0.9, 0.0, 0]);
+      drawMesh(B.cone, tubeMat(knee, ankle, 0.021), [0.74, 0.58, 0.52, 1], [0.05, 0.9, 0.1, 0]);
       const ps = M.lerp(1, 0.75, fold);
       const pm = M.mmulN(M.trans(foot[0], foot[1], foot[2]), M.qMat(M.qSlerp(M.qIdent(), pose.ballQ, fold)), M.rotY(pose.yaw + (front ? 0 : 0) + side * -0.12), M.rotZ((feet && feet[i][4]) || 0), M.scale(front ? ps : ps * 1.12, ps, ps));
       drawMesh(B.paw, pm, [1, 1, 1, 1], [0.12, 0.5, 0.25, 0]);
@@ -357,15 +357,15 @@
       const cpos = M.sub(fr.p, M.mul(zl, EYE_R * 0.30));
       const em = M.mmul(mats.head, basisMat(cpos, xl, yl, zl, EYE_R));
       const b = pose.blink, sq = pose.squint;
-      drawMesh(B.sphere, em, [0.035, 0.022, 0.018, 1], [0.95, 0, 0, 1], { uLid: [M.lerp(1.2, -0.12, b), M.lerp(-1.2, -0.18, b), sq, 0], uLidCol: [0.50, 0.38, 0.30] });
+      drawMesh(B.sphere, em, [0.012, 0.008, 0.007, 1], [0.95, 0, 0, 1], { uLid: [M.lerp(1.2, -0.12, b), M.lerp(-1.2, -0.18, b), sq, 0], uLidCol: [0.50, 0.38, 0.30] });
     }
     // ears
     for (let k = 0; k < 2; k++) {
       const fr = Hog.earFrames[k], side = k === 0 ? 1 : -1;
-      const zl = M.norm(M.add(M.add(M.mul(fr.n, 0.55), [0.75, 0.1, 0]), [0, 0, side * 0.25]));
-      const yl0 = M.norm(M.add([-0.25, 1, 0], [0, 0, side * 0.28]));
+      const zl = M.norm(M.add(M.add(M.mul(fr.n, 0.75), [0.65, 0.0, 0]), [0, 0, side * 0.35]));
+      const yl0 = M.norm(M.add([-0.30, 1, 0], [0, 0, side * 0.45]));
       const xl = M.norm(M.cross(yl0, zl)), yl = M.cross(zl, xl);
-      const basePt = M.add(fr.p, M.mul(fr.n, -0.012));
+      const basePt = M.add(fr.p, M.mul(fr.n, 0.004));
       const tw = pose.ear[k] * 0.45 - c * 0.5;
       const em = M.mmulN(mats.head, basisMat(basePt, xl, yl, zl, 1), M.rotX(-0.15 + tw), M.trans(0, EAR_R * 0.80, 0));
       G.set('uTwo', 1);
@@ -380,6 +380,7 @@
       G.attribs(specs);
     };
     if (pass === 'main') {
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       use(P.rfur);
       G.sets({ uModel: mats.head, uJawHinge: JAW_HINGE, uJaw: pose.jaw * 0.50, uSniff: pose.sniff, uDroop: 0.10, uFurAO: 0.45 });
       rib(B.furRib, B.rfurInst, [['aI0', 0], ['aI1', 16], ['aI2', 32], ['aI3', 48]]);
@@ -391,6 +392,7 @@
       use(P.bfur); G.sets(bodyU); G.set('uFurAO', 0.40);
       rib(B.furRib, B.bfurInst, [['aF0', 0], ['aF1', 16]]);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, B.furRib.n, B.bfurN);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     }
     use(P.spine); G.sets(bodyU);
     G.sets({ uErect: pose.erect, uSpineLen: SPINE_LEN, uSpineW: pass === 'shadow' ? SPINE_W * 1.5 : SPINE_W });

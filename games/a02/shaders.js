@@ -16,8 +16,10 @@ uniform float uShTexel;
 uniform vec4 uWin;     // sun patch on floor: center xz, half size
 uniform float uWinRot;
 const vec3 SUNC = vec3(1.0, 0.905, 0.76) * 3.4;
-const vec3 SKYC = vec3(0.60, 0.65, 0.76) * 0.50;
-const vec3 BNCC = vec3(0.66, 0.47, 0.30) * 0.52;
+const vec3 SKYC = vec3(0.60, 0.65, 0.76) * 0.30;
+const vec3 BNCC = vec3(0.66, 0.47, 0.30) * 0.40;
+const vec3 FILLD = vec3(0.42, 0.52, 0.74);
+const vec3 FILLC = vec3(0.86, 0.86, 0.92) * 0.50;
 vec4 packD(float d){ vec4 e = fract(d * vec4(1.0, 255.0, 65025.0, 16581375.0)); e -= e.yzww * vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0); return e; }
 float unpackD(vec4 c){ return dot(c, vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0)); }
 float shTap(vec2 uv, float z){ return step(z, unpackD(texture2D(uShT, uv))); }
@@ -50,18 +52,21 @@ float sunMask(vec3 wp){
   float pen = 0.20;
   float box = (1.0 - smoothstep(-pen, pen, e.x)) * (1.0 - smoothstep(-pen, pen, e.y));
   float bar = smoothstep(0.02, 0.15, abs(r.x + uWin.z * 0.42));
-  vec2 lq = q * 0.105;
+  vec2 lq = q * 0.36;
   float sway = sin(uTime * 0.55) * 0.5 + sin(uTime * 0.83 + 1.3) * 0.3;
-  float n1 = texture2D(uNoise, lq + vec2(uTime * 0.0020 + sway * 0.006, sway * 0.004)).r;
-  float n2 = texture2D(uNoise, lq * 2.7 + vec2(-uTime * 0.0035, sway * 0.011)).g;
-  float leaf = smoothstep(0.40, 0.60, n1 * 0.68 + n2 * 0.32);
-  float region = smoothstep(0.30, 0.62, texture2D(uNoise, q * 0.031 + vec2(0.37, 0.11) + uTime * 0.0006).b);
-  leaf = mix(1.0, mix(0.16, 1.0, leaf), region);
+  float n1 = texture2D(uNoise, lq + vec2(uTime * 0.0030 + sway * 0.010, sway * 0.007)).r;
+  float n2 = texture2D(uNoise, lq * 2.3 + vec2(-uTime * 0.0045, sway * 0.016)).g;
+  float leaf = smoothstep(0.38, 0.56, n1 * 0.66 + n2 * 0.34);
+  float region = smoothstep(0.44, 0.60, texture2D(uNoise, q * 0.085 + vec2(0.37, 0.11) + uTime * 0.0008).b);
+  leaf = mix(1.0, mix(0.22, 1.0, leaf), region);
   return box * mix(0.45, 1.0, bar) * leaf;
 }
-vec3 ambient(vec3 N){ return mix(BNCC, SKYC, N.y * 0.5 + 0.5); }
+vec3 ambient(vec3 N){
+  float f = max(dot(N, FILLD) * 0.62 + 0.38, 0.0);
+  return mix(BNCC, SKYC, N.y * 0.5 + 0.5) + FILLC * f * f;
+}
 vec3 tone(vec3 c){
-  c *= 0.78;
+  c *= 0.60;
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   return pow(clamp(c, 0.0, 1.0), vec3(0.4545));
 }
@@ -180,9 +185,9 @@ void main(){
   float s = clamp(vA.y, -1.0, 1.0);
   vec3 N = normalize(Sd * s + F * sqrt(max(1.0 - s * s, 0.0)));
   float t = vA.x;
-  float b0 = 0.30 + vA.z * 0.16, b1 = b0 + 0.31 + vA.w * 0.08;
+  float b0 = 0.30 + vA.z * 0.14, b1 = b0 + 0.38 + vA.w * 0.08;
   float band = smoothstep(b0 - 0.06, b0 + 0.05, t) * (1.0 - smoothstep(b1 - 0.05, b1 + 0.04, t));
-  vec3 ivory = vec3(0.86, 0.79, 0.66), dark = vec3(0.115, 0.075, 0.052), tipc = vec3(0.95, 0.92, 0.84);
+  vec3 ivory = vec3(0.80, 0.72, 0.58), dark = vec3(0.10, 0.065, 0.045), tipc = vec3(0.90, 0.86, 0.76);
   vec3 alb = mix(ivory, tipc, smoothstep(0.55, 1.0, t));
   alb = mix(alb, dark, band * vB.y);
   alb *= mix(vec3(0.72, 0.62, 0.50), vec3(1.0), smoothstep(0.0, 0.28, t));
@@ -225,7 +230,7 @@ void main(){
   gl_FragColor = packD(gl_FragCoord.z);
 #else
   vec3 N = normalize(vN);
-  vec3 alb = vK.x < 0.5 ? vec3(0.20, 0.135, 0.105) : vec3(0.74, 0.66, 0.54);
+  vec3 alb = vK.x < 0.5 ? vec3(0.20, 0.135, 0.105) : vec3(0.62, 0.55, 0.45);
   float ao = vK.x < 0.5 ? 0.42 : mix(0.45, 0.85, smoothstep(-1.0, 0.2, vK.y));
   float sh = shadowSoft(vW, 0.004, 1.6);
   float mask = sunMask(vW) * sh;
@@ -246,7 +251,9 @@ void main(){
   vec3 d = dirOf(aF0.x, aF0.y);
   float capf = aF0.x / thetaMax(aF0.y);
   float vis = smoothstep(0.975, 1.02, capf);
-  float fringe = 1.0 + 1.1 * (1.0 - smoothstep(1.02, 1.28, capf)) * (1.0 - uCurl);
+  float cph = cos(aF0.y);
+  float fringe = 1.0 + 1.1 * (1.0 - smoothstep(1.02, 1.28, capf)) * (1.0 - uCurl) * (1.0 - smoothstep(-0.1, 0.55, cph));
+  vis *= 1.0 - (1.0 - uCurl) * smoothstep(0.45, 0.75, d.x) * smoothstep(-0.75, -0.3, d.y);
   vec3 root = bodyPt(d) * 0.95;
   vec3 n = bodyNrm(d);
   vec3 flow = vec3(-0.75, -0.66, 0.0);
@@ -265,7 +272,7 @@ void main(){
   p += ribbonSide(p, T) * aQ.y * aQ.z * aF1.w * vis;
   vW = p; vT = T; vN = (uBody * vec4(n, 0.0)).xyz;
   vA = vec4(t, aQ.y, aF1.z, aF0.w);
-  vC = mix(vec3(0.95, 0.90, 0.80), vec3(0.86, 0.78, 0.66), aF1.z * 0.7);
+  vC = mix(vec3(0.86, 0.81, 0.71), vec3(0.74, 0.66, 0.54), aF1.z * 0.8);
   gl_Position = uVP * vec4(p, 1.0);
 }`;
 
@@ -324,8 +331,8 @@ void main(){
   vec3 V = normalize(uCam - vW);
   vec3 T = normalize(vT), N = normalize(vN);
   float t = vA.x;
-  vec3 alb = vC * (0.90 + 0.2 * vA.w);
-  float ao = mix(uFurAO, 1.0, smoothstep(0.0, 0.85, t));
+  vec3 alb = vC * (0.84 + 0.30 * vA.w);
+  float ao = mix(uFurAO, 1.0, smoothstep(0.0, 0.9, t));
   float sh = shadowSoft(vW, 0.0035, 1.6);
   float mask = sunMask(vW) * sh;
   float ndl = dot(N, uSun);
@@ -338,7 +345,8 @@ void main(){
   float rim = pow(1.0 - abs(dot(N, V)), 2.5);
   float back = max(dot(-V, uSun), 0.0);
   col += alb * SUNC * rim * (0.10 + 0.55 * back * back) * mask * smoothstep(0.2, 1.0, t);
-  gl_FragColor = vec4(tone(col), 1.0);
+  float al = (1.0 - smoothstep(0.30, 1.0, abs(vA.y))) * (1.0 - 0.6 * smoothstep(0.7, 1.0, t));
+  gl_FragColor = vec4(tone(col), al);
 #endif
 }`;
 
@@ -403,8 +411,15 @@ void main(){
   if(wet > 0.0){
     vec3 R = reflect(-V, N);
     float fr = 0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-    col += envRoom(vW, R, 0.5) * mix(0.10, 0.34, wet) * (0.4 + fr) * ao;
+    vec3 env = envRoom(vW, R, 0.5);
+    if(kind < 2.5) env = max(env - 0.55, 0.0) * 0.8 + env * 0.10;
+    col += env * mix(0.10, 0.34, wet) * (0.4 + fr) * ao;
     col += SUNC * pow(max(dot(N, H), 0.0), 420.0) * 1.6 * wet * mask;
+    // a catchlight that always finds the bead eye / wet nose
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), V));
+    vec3 Lc = normalize(V * 0.80 + vec3(0.0, 1.0, 0.0) * 0.52 - rt * 0.34);
+    float cl = pow(max(dot(N, normalize(Lc + V)), 0.0), 900.0) * 2.6 + pow(max(dot(N, normalize(Lc + V)), 0.0), 60.0) * 0.10;
+    col += vec3(1.0, 0.98, 0.94) * cl * (kind < 1.5 ? 1.0 : 0.35);
   }
   gl_FragColor = vec4(tone(col), 1.0);
 #endif
@@ -470,8 +485,8 @@ void main(){
 varying vec3 vW;
 void main(){
   float y = vW.y, x = vW.x;
-  vec3 wall = vec3(0.80, 0.74, 0.64);
-  vec3 base = vec3(0.90, 0.88, 0.84);
+  vec3 wall = vec3(0.52, 0.45, 0.36);
+  vec3 base = vec3(0.66, 0.62, 0.56);
   float b = 1.0 - smoothstep(0.55, 1.05, y);
   vec3 alb = mix(wall, base, b);
   float glow = exp(-pow((x + 5.0) / 4.5, 2.0)) * 0.9;
@@ -479,7 +494,7 @@ void main(){
   float cur = smoothstep(-9.5, -7.5, x) * (1.0 - smoothstep(-2.6, -1.2, x)) * smoothstep(0.25, 0.85, y);
   float folds = 0.5 + 0.5 * sin(x * 5.2 + sin(uTime * 0.6) * 0.5 + y * 0.3);
   vec3 col = alb * (ambient(vec3(0.0, 0.2, 1.0)) * 1.5 + vec3(1.0, 0.92, 0.8) * glow * 0.8);
-  col = mix(col, vec3(1.9, 1.8, 1.6) * (0.55 + 0.45 * folds) * (0.9 + 0.1 * sway), cur * 0.85);
+  col = mix(col, vec3(1.5, 1.38, 1.15) * (0.55 + 0.45 * folds) * (0.9 + 0.1 * sway), cur * 0.8);
   col *= mix(0.72, 1.0, smoothstep(0.0, 0.5, y));
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
@@ -509,7 +524,7 @@ void main(){
   float ring = 0.5 + 0.5 * sin(ringc * 6.2831);
   ring = pow(ring, 2.2);
   float pores = vn(vec2(g.x * 520.0, g.y * 14.0), vec2(4096.0)) * 0.6 + vn(vec2(g.x * 210.0, g.y * 5.0), vec2(4096.0)) * 0.4;
-  vec3 cA = vec3(0.58, 0.385, 0.215), cB = vec3(0.47, 0.295, 0.155), cC = vec3(0.66, 0.46, 0.27);
+  vec3 cA = vec3(0.56, 0.35, 0.18), cB = vec3(0.44, 0.26, 0.125), cC = vec3(0.63, 0.42, 0.23);
   vec3 col = mix(cA, cB, smoothstep(0.25, 0.8, fig));
   col = mix(col, cC, tone * 0.45);
   col *= 0.90 + 0.16 * tone2;
@@ -540,7 +555,7 @@ void main(){
   if(r > 1.0) discard;
   float m = sunMask(vW);
   if(uSoft > 0.5){
-    float a = (1.0 - smoothstep(0.55, 1.0, r)) * vC.a * (0.04 + m);
+    float a = (1.0 - smoothstep(0.2, 1.0, r)) * vC.a * (0.02 + m) * 0.45;
     gl_FragColor = vec4(vC.rgb * a, a);
   } else {
     vec3 col = vC.rgb * (SUNC * 0.7 * m * shadowSoft(vW, 0.003, 1.5) + ambient(vec3(0.0, 1.0, 0.0))) * (1.0 - 0.35 * r);
