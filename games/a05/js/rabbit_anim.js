@@ -26,9 +26,9 @@
     },
     // nose to the ground (sniffing, eating from the lawn)
     down: {
-      pelvis: [8, 0, 0, 0, 0.3, 0], spine: [8, 0, 0], chest: [14, 0, 0],
-      neck: [30, 0, 0, 0, 0, 0.8], head: [26, 0, 0], 'thigh*': [-8, 0, 0],
-      'arm*': [-8, 0, 0], 'forearm*': [-6, 0, 0]
+      pelvis: [7, 0, 0, 0, 0.3, 0], spine: [7, 0, 0], chest: [13, 0, 0, 0, -0.6, 0],
+      neck: [22, 0, 0, 0, -0.8, 1.2], head: [-2, 0, 0], 'thigh*': [-8, 0, 0],
+      'arm*': [-12, 0, 0], 'forearm*': [-10, 0, 0]
     },
     // digging stance: rump high, chest low, head tucked
     dig: {
@@ -518,7 +518,7 @@
       gl.uniformMatrix4fv(p.u.uModel, false, mm);
       gl.uniform4f(p.u.uLid, 0.60 * lidOpen - 0.06 * this.lidNow, 0.52 * lidOpen - 0.04, 0.70, s);
       gl.uniform3fv(p.u.uCatch, env.catchDir);
-      gl.uniform3f(p.u.uLidCol, 0.20, 0.135, 0.085);
+      gl.uniform3f(p.u.uLidCol, 0.135, 0.092, 0.058);
       gl.uniform1f(p.u.uEyeSh, 1.0);
       gl.drawElements(gl.TRIANGLES, this.model.sphere.idx.length, gl.UNSIGNED_SHORT, 0);
     }

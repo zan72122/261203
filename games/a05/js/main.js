@@ -1,5 +1,5 @@
 // a05 — the game: a rabbit on the lawn, a basket of greens, and one small hand.
-(function () {
+window.A05.boot = function () {
   'use strict';
   var A = window.A05, M = A.M, G = A.G, Kit = A.FoodKit, Snd = A.Audio;
   var qs = {};
@@ -351,7 +351,7 @@
       else if (r < 0.93) {
         B.act = 'wander'; B.actDur = 3.5;
         var a = Math.random() * 6.28, d = rnd(14, 34);
-        B.wanderP = clampToField([M.clamp(HOME[0] + Math.cos(a) * d, -26, 46), 0, M.clamp(HOME[2] + Math.sin(a) * d * 0.7, -12, 44)]);
+        B.wanderP = clampToField([M.clamp(HOME[0] + Math.cos(a) * d, -6, 34), 0, M.clamp(HOME[2] + Math.sin(a) * d * 0.7, 2, 38)]);
       } else { B.act = 'sniffbasket'; B.actDur = 3.8; }
       if (!B.everFed && B.gameT > 5 && B.gameT < B.autoDigAt - 6 && Math.random() < 0.45) { B.act = 'sniffbasket'; B.actDur = 3.8; }
     }
@@ -438,6 +438,9 @@
       c.down = 0; c.stand = 0; c.lean = [0, 0, 0];
       c.look = lookAtCamera(); c.lookW = 0.85; c.noseRate = 4.5;
       earsAlert(null);
+      var camYaw = Math.atan2(env.camPos[0] * 0.5 - rabbit.pos[0], env.camPos[2] - rabbit.pos[2]);
+      var offCam = M.angDiff(rabbit.yaw, camYaw);
+      if (Math.abs(offCam) > 1.0) faceYaw(camYaw + (offCam > 0 ? -0.55 : 0.55), 0.3);
       B.biteT += dt;
       var crunchy = f.type === 'carrot' && f.eaten < Kit.CARROT_ROOT / Kit.CARROT_LEN - 0.01;
       if (crunchy) {
@@ -547,7 +550,7 @@
     c.stand = 0; c.groom = 0; c.down = 0; c.chew = 0; c.lean = [0, 0, 0];
     c.look = lookAtCamera(); c.lookW = 1 - 0.7 * B.bliss;
     c.noseRate = M.lerp(3.5, 1.2, B.bliss);
-    B.earBack = 0.15 + 0.8 * B.bliss; earsAlert(null);
+    B.earBack = 0.2 + 0.78 * M.smooth(0.0, 0.3, B.bliss); earsAlert(null);
     if (!B.petting) {
       B.petIdle += dt;
       if (B.petIdle > 1.8) B.bliss = Math.max(0, B.bliss - dt * 0.35);
@@ -571,8 +574,8 @@
       if (B.subT > 0.22 && !B.hop) {
         c.flat = 0;
         var a = rabbit.yaw + rnd(-0.6, 0.6);
-        var p = clampToField([M.clamp(rabbit.pos[0] + Math.sin(a) * 22, -22, 44), 0, M.clamp(rabbit.pos[2] + Math.cos(a) * 22, -10, 42)]);
-        startHop(p[0], p[2], { h: 21, T: 0.62, amt: 1, binky: true, spin: (Math.random() < 0.5 ? -1 : 1) * rnd(1.6, 2.6), yaw: rabbit.yaw });
+        var p = clampToField([M.clamp(rabbit.pos[0] + Math.sin(a) * 22, -2, 40), 0, M.clamp(rabbit.pos[2] + Math.cos(a) * 22, -6, 38)]);
+        startHop(p[0], p[2], { h: 18, T: 0.6, amt: 1, binky: true, spin: (Math.random() < 0.5 ? -1 : 1) * rnd(1.6, 2.6), yaw: rabbit.yaw });
         Snd.whee();
         setSub('air');
       }
@@ -713,8 +716,9 @@
       if (Math.random() < dt * 14) kit.spawn([hole[0] + rnd(-6, 6), 1, hole[1] + rnd(-6, 6)], [rnd(-50, 50), rnd(40, 150), rnd(-30, 60)], rnd(0.3, 0.7), [0.16, 0.105, 0.06], 1.5, 0);
       if (B.subT > tEars) { setSub('head'); Snd.pop2(); }
     } else if (B.sub === 'head') {
-      B.sink = M.damp(B.sink, -15.5, 7, dt);
-      c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 9.5;
+      // head and shoulders over the rim, leaning out towards the child
+      B.sink = M.damp(B.sink, -19.5, 7, dt); B.pitchT = 0.34;
+      c.look = [env.camPos[0] * 0.8, env.camPos[1] - 9, env.camPos[2]]; c.lookW = 1; c.noseRate = 9.5;
       earsAlert(null); B.earBack = 0;
       if (B.subT > 0.5 && B.subT < 0.75) rabbit.blink = 0.2;
       if (B.subT > tHead) { setSub('out'); }
@@ -727,7 +731,7 @@
         B.sinkFrom = B.sink;
         Snd.whee();
       }
-      c.stand = 0;
+      c.stand = 0; B.pitchT = 0;
       B.sink = M.damp(B.sink, 0, 14, dt);
       if (!B.hop && B.subT > 0.2) { B.sink = 0; setSub('shake'); Snd.shake(); }
     } else if (B.sub === 'shake') {
@@ -868,6 +872,7 @@
     }
   }
   function onUp(px, py, id) {
+    Snd.unlock();   // on touch screens only the lift of the finger may start audio
     if (!pointer.down || (id !== undefined && pointer.id !== id)) return;
     pointer.down = false;
     var quick = (B.gameT - pointer.t0) < 0.32 && pointer.moved < Math.max(14, H * 0.02);
@@ -876,8 +881,8 @@
       if (f.state === 'held') {
         if (quick) {
           // a tap: toss it onto the lawn in front of the rabbit
-          var fw = fwdOf(rabbit.yaw);
-          var tgt = clampToField([rabbit.pos[0] + fw[0] * 24 + rnd(-4, 4), 0, rabbit.pos[2] + fw[2] * 24 + rnd(-3, 3)]);
+          var fw = M.norm([env.camPos[0] * 0.4 - rabbit.pos[0] + rnd(-14, 14), 0, env.camPos[2] - rabbit.pos[2]]);
+          var tgt = clampToField([rabbit.pos[0] + fw[0] * 23, 0, Math.min(rabbit.pos[2] + fw[2] * 23, 50)]);
           if (!rabbit.visible || B.state === 'dig' || B.state === 'tunnel' || B.state === 'emerge') tgt = [HOME[0] + rnd(-8, 8), 0, HOME[2] + 18];
           var c0 = foodCenter(f), T = 0.62;
           f.state = 'toss'; f.vel = [(tgt[0] - c0[0]) / T, (2 - c0[1]) / T + 0.5 * 980 * T, (tgt[2] - c0[2]) / T];
@@ -977,7 +982,8 @@
         var sd = M.dot(hl, toCam) > 0 ? 1 : -1;
         var jig = Math.sin(rabbit.chewPh) * 0.06 * rabbit.chew;
         var dir;
-        if (f.type === 'carrot') dir = M.norm([hf[0] + hl[0] * (0.25 * sd + jig), hf[1] - 0.32 + jig * 0.5, hf[2] + hl[2] * (0.25 * sd + jig)]);
+        var gr = f.type === 'carrot' ? M.smooth(0.42, 0.62, f.eaten) : 0;
+        if (f.type === 'carrot') dir = M.norm([hf[0] + hl[0] * (0.25 * sd + jig), hf[1] - 0.32 - 0.75 * gr + jig * 0.5, hf[2] + hl[2] * (0.25 * sd + jig)]);
         else dir = M.norm([hf[0] * 0.75 + hl[0] * (0.62 * sd + jig), hf[1] * 0.75 - 0.12 + jig, hf[2] * 0.75 + hl[2] * (0.62 * sd + jig)]);
         f.dir = M.norm(M.mix(f.dir, dir, 1 - Math.exp(-dt * 14)));
         f.origin = M.sub(M.add(m, M.mul(hf, 0.25)), M.mul(f.dir, f.eaten * f.len));
@@ -1082,6 +1088,7 @@
       // after the dig, keep the hill in the picture when the rabbit is over there
       if (B.digDone && rp[2] < -5) { focus = [rp[0] * 0.5, 11, rp[2] * 0.5]; fov = 38; }
     }
+    focus[1] += B.yOff * 0.4;     // follow a high leap a little
     cam.tAt = focus; cam.tFov = fov;
     updateCamera(dt);
 
@@ -1182,7 +1189,7 @@
     var u = M.sat((cyc - 0.15) / 0.5), ue = M.ease(u);
     var x = M.lerp(a[0], b[0] - 30, ue), y = M.lerp(a[1], b[1] + 20, ue) - Math.sin(ue * Math.PI) * H * 0.08;
     var alpha = M.sat(cyc / 0.1) * M.sat((0.85 - cyc) / 0.12) * 0.92;
-    var sc = Math.max(0.8, H / 900) * (cyc < 0.15 ? 1 - 0.12 * Math.sin(cyc / 0.15 * Math.PI) : 1);
+    var sc = Math.max(1.1, H / 640) * (cyc < 0.15 ? 1 - 0.12 * Math.sin(cyc / 0.15 * Math.PI) : 1);
     drawHand(x + 14, y + 30, sc, alpha);
   }
 
@@ -1221,6 +1228,7 @@
     else { time += dt; rabbit.pos[1] = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]); rabbit.update(dt, time); updateCamera(dt); env.occ = rabbit.occ; env.time = time; }
     render();
     frames++; window.__frames = frames;
+    if (frames === 2) { var ld = document.getElementById('load'); if (ld && ld.parentNode) ld.parentNode.removeChild(ld); }
     requestAnimationFrame(frame);
   }
   if (qs.pose) qs.pose.split(',').forEach(function (kv) { var a = kv.split(':'); rabbit.ctl[a[0]] = parseFloat(a[1]); });
@@ -1234,6 +1242,8 @@
     rabbit: rabbit, scene: scene, cam: cam, env: env, B: B, foods: foods, slots: slots, kit: kit, quality: quality,
     sim: function (sec, dt) { dt = dt || 1 / 30; for (var t = 0; t < sec; t += dt) step(dt); },
     down: onDown, move: onMove, up: onUp, project: project, slotHandle: slotHandle, startDig: startDig,
-    getFoods: function () { return foods; }, pointer: pointer
+    getFoods: function () { return foods; }, pointer: pointer, beginEmerge: beginEmerge, HOLE_A: HOLE_A, HOLE_B: HOLE_B
   };
-})();
+};
+// let the page paint its little waiting hop first, then grow the fur
+requestAnimationFrame(function () { setTimeout(window.A05.boot, 30); });

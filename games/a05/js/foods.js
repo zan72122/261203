@@ -270,10 +270,10 @@
   var LEAF_LEN = 16;
   function makeLeaf(rnd) {
     var m = new MeshB(), NU = 18, NV = 10, i, j, grid = [];
-    function halfW(s) { return 3.5 * Math.pow(Math.sin(Math.PI * Math.pow(M.sat(s), 0.62)), 0.75) * (1 - 0.25 * M.smooth(0.55, 1.0, s)); }
+    function halfW(s) { return 4.3 * Math.pow(Math.sin(Math.PI * Math.pow(M.sat(s), 0.62)), 0.75) * (1 - 0.25 * M.smooth(0.55, 1.0, s)); }
     for (i = 0; i <= NU; i++) {
-      var s = i / NU * 0.72;           // blade occupies 72% of the length
-      var z = s * LEAF_LEN, w = Math.max(0.05, halfW(s / 0.72));
+      var s = i / NU * 0.88;           // blade occupies 88% of the length
+      var z = s * LEAF_LEN, w = Math.max(0.05, halfW(s / 0.88));
       var row = [];
       for (j = 0; j <= NV; j++) {
         var v = j / NV * 2 - 1;
@@ -290,10 +290,10 @@
     for (i = 0; i < NU; i++) for (j = 0; j < NV; j++) m.quad(grid[i][j], grid[i][j + 1], grid[i + 1][j], grid[i + 1][j + 1]);
     // juicy pale stalk
     m.tube(function (t) {
-      var z = LEAF_LEN * (0.55 + 0.45 * t);
-      var k = M.smooth(0.0, 0.5, t);
-      return { p: [0, -0.1 + 0.18 * Math.sin(z * 0.6), z], r: 0.22 + 0.36 * k,
-        c: [M.lerp(0.30, 0.74, k), M.lerp(0.48, 0.84, k), M.lerp(0.14, 0.52, k)], along: z / LEAF_LEN };
+      var z = LEAF_LEN * (0.70 + 0.30 * t);
+      var k = M.smooth(0.0, 0.7, t);
+      return { p: [0, -0.1 + 0.18 * Math.sin(z * 0.6), z], r: 0.2 + 0.2 * k,
+        c: [M.lerp(0.20, 0.42, k), M.lerp(0.42, 0.62, k), M.lerp(0.10, 0.24, k)], along: z / LEAF_LEN };
     }, 8, 7, true);
     void rnd;
     return { mesh: m.build(), len: LEAF_LEN };

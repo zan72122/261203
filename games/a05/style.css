@@ -32,3 +32,45 @@ canvas {
 #ui {
   pointer-events: none;
 }
+
+/* while the fur is being grown: a white tail hopping over its shadow */
+#load {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+#load i {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 34%, #ffffff, #efe8da 62%, #cfc5b2);
+  animation: a05hop 0.52s infinite alternate cubic-bezier(0.3, 0, 0.7, 1);
+}
+
+#load b {
+  position: absolute;
+  left: -26px;
+  top: 22px;
+  width: 52px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(30, 60, 20, 0.35);
+  animation: a05sh 0.52s infinite alternate cubic-bezier(0.3, 0, 0.7, 1);
+}
+
+@keyframes a05hop {
+  from { transform: translateY(0) scale(1.1, 0.9); }
+  to { transform: translateY(-52px) scale(0.95, 1.05); }
+}
+
+@keyframes a05sh {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(0.6); opacity: 0.5; }
+}

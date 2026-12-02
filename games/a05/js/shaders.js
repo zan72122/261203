@@ -344,7 +344,7 @@
     '  iris = mix(iris, vec3(0.015,0.01,0.008), smoothstep(0.66,0.80,r));',
     '  float NL = clamp(dot(N,L)*0.5+0.5, 0.0, 1.0);',
     '  vec3 R = reflect(-V, N);',
-    '  float fres = 0.04 + 0.96*pow(1.0 - max(dot(N,V),0.0), 5.0);',
+    '  float fres = 0.04 + 0.42*pow(1.0 - max(dot(N,V),0.0), 4.0);',
     '  vec3 env = envMap(R);',
     '  float sun = pow(max(dot(R,L),0.0), 420.0)*14.0;',
     '  float cl = max(dot(R, uCatch), 0.0);',
