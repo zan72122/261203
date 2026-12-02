@@ -242,7 +242,7 @@
     var nx = 150, nz = 74;
     var pos = [], nrm = [], mat = [], idx = [];
     function h(x, z) {
-      var y = W.groundY(x, z);
+      var y = W.baseY(x, z);
       // rock relief away from the sand stage
       var sandK = sandAt(x, z, y);
       var rk = (1 - sandK);
@@ -264,7 +264,7 @@
       var dx = h(x + e, z) - h(x - e, z), dz = h(x, z + e) - h(x, z - e);
       var n = V.norm([-dx, 2 * e, -dz]);
       pos.push(x, y, z); nrm.push(n[0], n[1], n[2]);
-      var base = W.groundY(x, z);
+      var base = W.baseY(x, z);
       var sandK = sandAt(x, z, base);
       var pebK = A.smooth(-0.3, -0.5, base) * A.smooth(-0.95, -0.8, z);
       // cheap AO: concavity + depth under overhanging terrace
@@ -366,7 +366,7 @@
       var x = A.mix(-1.42, -0.86, t), z = A.mix(-0.02, -0.34, t);
       pts.push([x, W.groundY(x, z) + 0.055 + Math.sin(t * 3.0) * 0.012, z]);
     }
-    mb.tube(pts, function (t) { return 0.062 - t * 0.012 + A.vnoise(t * 9, 1, 2) * 0.008; }, 14, function (t, a) { var k = 0.8 + 0.4 * A.vnoise(t * 14, a * 9, 3); return [0.26 * k, 0.185 * k, 0.12 * k]; });
+    mb.tube(pts, function (t) { return 0.062 - t * 0.012 + A.vnoise(t * 9, 1, 2) * 0.008; }, 14, function (t, a) { var k = 0.8 + 0.4 * A.vnoise(t * 14, a * 9, 3); return [0.37 * k, 0.265 * k, 0.17 * k]; });
     // cut ends
     mb.ellipsoid(pts[14], [0.012, 0.05, 0.05], 12, 6, function () { return [0.50, 0.40, 0.27]; });
     mb.ellipsoid(pts[0], [0.012, 0.062, 0.062], 12, 6, function () { return [0.48, 0.38, 0.26]; });
@@ -375,7 +375,7 @@
 
   function plantMesh() {
     var mb = new MB(), rnd = A.RNG(404);
-    var clumps = [[-1.18, -0.62, 1.0], [-0.20, -0.86, 0.85], [0.95, -0.95, 0.9], [-1.5, 0.2, 0.9], [1.45, -0.7, 0.7], [-0.62, -0.92, 0.7]];
+    var clumps = [[-1.18, -0.62, 1.0], [-0.20, -0.86, 0.85], [0.95, -0.95, 0.9], [-1.5, 0.2, 0.9], [1.45, -0.7, 0.7], [-1.05, -0.94, 0.7]];
     clumps.forEach(function (c) {
       var gy = S.terrainH(c[0], c[1]);
       var nb = 15;
@@ -426,7 +426,7 @@
     }
     for (i = 0; i < SEG; i++) for (j = 0; j < RING; j++) {
       var q = i * (RING + 1) + j;
-      mb.quad(q, q + RING + 1, q + RING + 2, q + 1);
+      mb.quad(q, q + 1, q + RING + 2, q + RING + 1);
     }
     // tail fin (two-sided thin fan)
     var b = mb.pos.length / 3, tx = -0.36, fc = [0.62, 0.68, 0.70];
@@ -490,6 +490,7 @@
     S.pProp = G.program('prop', PROP_VS, PROP_FS, ['aPos', 'aNrm', 'aCol']);
     S.pDepth = G.program('sdepth', SDEPTH_VS, SDEPTH_FS, ['aPos']);
     S.terrain = terrainMesh();
+    W.groundY = S.terrainH;   // feet, props and the tail now rest on the sculpted surface
     S.walls = wallMesh();
     S.slide = slideMesh();
     S.posts = slidePosts();

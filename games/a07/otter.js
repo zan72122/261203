@@ -361,7 +361,7 @@
     }
     // treading water: head drifts up to the surface
     if (o.tread.x > 0.02) {
-      o.hv[1] = A.mix(o.hv[1], (0.035 - o.hp[1]) * 4, o.tread.x);
+      o.hv[1] = A.mix(o.hv[1], ((o.treadH || 0.035) - o.hp[1]) * 4, o.tread.x);
     }
     o.hp = V.addS(o.hp, o.hv, dt);
     // stay inside the pool volume while swimming freely
@@ -557,7 +557,7 @@
     var o = this;
     var sh = o.shakeAmp;
     var fl = [0, 0, 0];
-    if (o.mode === 'path' && o.submerged > 0.3) fl = V.scale(o.hv, -0.5);
+    if (o.mode === 'path' && o.submerged > 0.3) { var sp = V.len(o.hv); fl = V.scale(o.hv, -0.16 / Math.max(1, sp / 0.9)); }
     return {
       fluff: o.fluff, wet: A.sat(o.wet), submerged: o.submerged, curl: [o.curl[0].x, o.curl[1].x],
       shake: [sh * 1.5, o.shakePhase - 2.94, -7.64, 0],

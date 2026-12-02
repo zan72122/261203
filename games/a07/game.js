@@ -90,7 +90,7 @@
     var g = this, o = g.o;
     var bites = 4;
     var steps = [
-      call(function () { o.stop(); if (o.mode === 'land') o.uprT = 1; o.setHands('reach', V.copy(f.p)); g.closeUp = 6; }),
+      call(function () { o.stop(); if (o.mode === 'land') o.uprT = 1; else o.treadH = 0.085; o.setHands('reach', V.copy(f.p)); g.closeUp = 6; }),
       until(function () { o.hands.point = V.copy(f.p); o.lookT = V.copy(f.p); return f.state === 'held'; }),
       call(function () { o.setHands('hold', g.holdPoint(), 0.014); o.lookT = V.addS(g.holdPoint(), [0, -0.3, 0.6], 1); Snd('pat'); }),
       during(0.45, function () { o.hands.point = g.holdPoint(); o.fanT = 0.6; }),
@@ -119,7 +119,7 @@
     steps.push(during(0.9, function () { o.squint = 1; }));
     steps.push(call(function () { o.setHands('hang'); o.squint = 0; o.lookT = V.copy(W.EYE); Snd('squeak', 1.15); o.jawT = 0.3; g.eaten = (g.eaten || 0) + 1; }));
     steps.push(wait(0.14));
-    steps.push(call(function () { o.jawT = 0; if (o.mode === 'path') { o.treadT = 0; g.swimUntil = Math.max(g.swimUntil, g.t + 2.5); } }));
+    steps.push(call(function () { o.jawT = 0; o.treadH = 0.035; if (o.mode === 'path') { o.treadT = 0; g.swimUntil = Math.max(g.swimUntil, g.t + 2.5); } }));
     steps.push(wait(0.35));
     return steps;
   };
@@ -145,12 +145,12 @@
     var steps = [
       call(function () { o.uprT = 0; o.setHands('foot'); o.goTo(-0.62, -0.42, { speed: 0.95 }); g.closeUp = 0; }),
       until(function () { return !o.goal; }),
-      call(function () { o.goTo(-0.86, -0.70, { speed: 0.8, faceYaw: 1.7 }); }),
+      call(function () { o.goTo(-1.10, -0.745, { speed: 0.85, faceYaw: 1.5 }); }),
       until(function () { return !o.goal; }),
       call(function () {
         var pts = [], i;
-        var s0 = W.slideAt(0.02);
-        pts.push({ p: [s0[0] - 0.02, s0[1] + 0.09, s0[2] + 0.01], v: 0.55, turn: 7, r: 0.05 });
+        var s0 = W.slideAt(0.04);
+        pts.push({ p: [s0[0], s0[1] + 0.03, s0[2] + 0.01], v: 0.5, turn: 8, r: 0.05 });
         for (i = 1; i <= 12; i++) {
           var u = i / 12, sp = W.slideAt(u);
           pts.push({ p: [sp[0], sp[1] - W.SLIDE_R + 0.062, sp[2]], v: 0.55 + 1.75 * u, turn: 14, r: 0.07 });
@@ -354,6 +354,8 @@
     // --- on land ---
     f = g.freeFish();
     if (g.needShake && !g.drag) { g.setSeq('shake', g.seqShake()); return; }
+    // however busy the feeding gets, the first slide-and-swim happens early
+    if (g.shakes === 0 && g.swims === 0 && g.t > 27 && !g.drag) { g.nextSwimAt = g.t + 999; g.setSeq('slide', g.seqSlide()); return; }
     if (f && !g.drag) {
       if (f.state === 'ground') g.setSeq('fetch', g.seqFetchLand(f));
       else g.setSeq('dive', g.seqDive(f.p[0], f.p[2], 6));
@@ -810,11 +812,13 @@
     // fish heaped in the bucket
     var rnd = A.RNG(9);
     for (i = 0; i < 7; i++) {
-      var a = i * 0.9 + 0.3, rr = 0.10 + rnd() * 0.22;
+      var a = i * 0.898 + 0.3, rr = 0.05 + rnd() * 0.17;
       var hop = (i === 6) ? Math.sin(Math.min(1, (1 - g.bucketHop)) * Math.PI) * g.bucketHop * 0.5 : 0;
-      var lp = [Math.cos(a) * rr, 0.80 + rnd() * 0.12 + hop + (i === 6 ? 0.06 : 0), Math.sin(a) * rr];
-      var lf = V.norm([Math.cos(a * 2.3 + 1), 0.25 + rnd() * 0.5 + hop * 2, Math.sin(a * 2.3 + 1)]);
-      var fmat = M.mul(bm, fishMatrix(lp, lf, [0.3, 0.2, 1], 0.62));
+      if (i === 6) { a = 1.1; rr = 0.04; }
+      var lean = 0.28 + rnd() * 0.3;
+      var lp = [Math.cos(a) * rr, 0.66 + rnd() * 0.10 + hop + (i === 6 ? 0.10 : 0), Math.sin(a) * rr];
+      var lf = V.norm([Math.cos(a) * lean, 1, Math.sin(a) * lean]);
+      var fmat = M.mul(bm, fishMatrix(lp, lf, [Math.sin(a + i), 0, Math.cos(a + i)], 0.58));
       S.setProp(F, fmat, 4, 1.3, 70, 9.0, [1, 1, 1, -1]);
       G.draw(p, S.fish);
     }

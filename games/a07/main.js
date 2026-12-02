@@ -1,6 +1,7 @@
 // a07 — main loop: passes, camera, input plumbing, quality governor.
 (function () {
   'use strict';
+  function boot() {
   var A = window.A07, G = A.G, V = A.V, M = A.M, OM = A.OtterModel, OD = A.OtterDraw, W = A.World, S = A.Scene, FX = A.FX;
   var canvas = document.getElementById('stage');
   var gl = G.init(canvas);
@@ -48,7 +49,7 @@
   })();
 
   // ---------- quality governor ----------
-  var qual = { scale: 1, shells: 26, acc: 0, n: 0, cool: 0 };
+  var qual = { scale: (window.devicePixelRatio || 1) >= 1.5 ? 0.72 : 1, shells: 26, acc: 0, n: 0, cool: 0 };
   if (Q.scale) qual.scale = parseFloat(Q.scale);
   if (Q.shells) qual.shells = parseInt(Q.shells, 10);
   A.qual = qual;
@@ -91,19 +92,22 @@
     var look = [cam.look[0] + A.noise1(t * 0.21) * 0.006, cam.look[1] + A.noise1(t * 0.17 + 5) * 0.005, cam.look[2]];
     if (Q.cam) { var c = Q.cam.split(',').map(parseFloat); look = [c[0], c[1], c[2]]; cam.fov = c[3] * Math.PI / 180; }
     var view = M.lookAt(eye, look, [0, 1, 0]);
-    var proj = M.persp(cam.fov, tw / th, 0.3, 14);
+    // tall / narrow windows: widen so the framed width is never less than on a 4:3 screen
+    var asp = tw / th, fovE = cam.fov;
+    if (asp < 1.3) fovE = 2 * Math.atan(Math.tan(cam.fov / 2) * 1.3 / asp);
+    var proj = M.persp(fovE, asp, 0.3, 14);
     F.view = view; F.proj = proj;
     F.vp = M.mul(proj, view);
     F.cam = eye;
     F.w = tw; F.h = th;
     var dist = V.dist(eye, look);
-    F.pxPerM = th / (2 * dist * Math.tan(cam.fov / 2));
-    F.pxK = th / (2 * Math.tan(cam.fov / 2));
-    F.pxPerGlass = th / (2 * (eye[2] - W.GLASS_Z) * Math.tan(cam.fov / 2));
+    F.pxPerM = th / (2 * dist * Math.tan(fovE / 2));
+    F.pxK = th / (2 * Math.tan(fovE / 2));
+    F.pxPerGlass = th / (2 * (eye[2] - W.GLASS_Z) * Math.tan(fovE / 2));
     F.fwd = V.norm(V.sub(look, eye));
     F.rightV = V.norm(V.cross(F.fwd, [0, 1, 0]));
     F.upV = V.cross(F.rightV, F.fwd);
-    F.tanF = Math.tan(cam.fov / 2);
+    F.tanF = Math.tan(fovE / 2);
   }
   // screen (css px) → world ray
   A.screenRay = function (sx, sy) {
@@ -201,7 +205,11 @@
       }
     }
     A.frames = (A.frames || 0) + 1;
+    if (A.frames === 2) { var ld = document.getElementById('wait'); if (ld) ld.className = 'gone'; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  }
+  // let the page paint once (the waiting ripple) before the heavy model build
+  requestAnimationFrame(function () { setTimeout(boot, 30); });
 })();

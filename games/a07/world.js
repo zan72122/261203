@@ -47,6 +47,7 @@
     y += bw * bw * 0.9;
     return y;
   };
+  W.baseY = W.groundY;   // smooth profile; Scene swaps groundY for the sculpted terrain once it exists
   W.normal = function (x, z) {
     var e = 0.01;
     var dx = W.groundY(x + e, z) - W.groundY(x - e, z), dz = W.groundY(x, z + e) - W.groundY(x, z - e);

@@ -227,6 +227,7 @@
     tone(t, 0.06, 'sine', 240, 170, 0.09, 0.002);
     noise(t, 0.02, 'lowpass', 1200, 500, 0.6, 0.03);
   };
+  ['touchend', 'pointerup', 'click', 'mouseup', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { Au.unlock(); }, { passive: true }); });
   // hidden pages suspend audio; resume politely
   document.addEventListener('visibilitychange', function () {
     if (!ctx) return;

@@ -282,7 +282,7 @@
       if (p.k === 0 || p.k === 4) {
         p.v[1] -= 6.5 * dt;
         p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt;
-        var gy = W.groundY(p.p[0], p.p[2]);
+        var gy = W.baseY(p.p[0], p.p[2]);
         if (p.p[2] > W.GLASS_Z - 0.01 && p.k === 0) {
           // hits the acrylic and stays there as a bead
           if (p.glass !== false && Math.random() < 0.6) FX.glassDrop(p.p[0], p.p[1], Math.min(0.0075, p.s * (0.7 + Math.random() * 0.9)));

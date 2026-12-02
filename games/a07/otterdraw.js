@@ -266,7 +266,7 @@
     '  vec3 alb = mix(base, tip, tipK * (0.45 + 0.55 * sr));',
     '  alb *= mix(0.82, 1.18, sr2);',
     '  alb *= 1.0 - dark * 0.6;',
-    '  alb *= mix(1.0, 0.50, uWet * (1.0 - 0.25 * pale));',
+    '  alb *= mix(1.0, 0.56, uWet * (1.0 - 0.5 * pale));',
     '  float fluffK = clamp((vMisc.y - 1.0) * 0.6, 0.0, 1.0);',
     '  alb = mix(alb, alb * 1.25 + 0.02, fluffK * h);',
     '  vec3 keyC = keyLight(vW);',
@@ -301,7 +301,7 @@
     '    float sp = pow(max(dot(N, Hh), 0.0), 60.0) * gloss * 1.6 * (1.0 - nost);',
     '    col = skinC * (amb + keyC * nl * sh) + keyC * sp * sh + uSkyC * fres * 0.25 * gloss;',
     '  } else {',
-    '    float under = h > 0.0 ? 1.0 : 0.55;',     // base layer = dense underfur
+    '    float under = h > 0.0 ? 1.0 : mix(0.55, 0.8, uWet);',     // base layer = dense underfur
     '    col = alb * under * (amb * occ + keyC * diff * sh * occ);',
     '    col += keyC * spec * gate * sh * mix(vec3(0.75, 0.62, 0.48), vec3(1.0, 0.93, 0.84), uWet) * (0.25 + 0.75 * h) * (0.4 + 0.6 * pale + 0.35 * uWet);',
     // back-light rim through the outer hairs
@@ -367,11 +367,11 @@
     '    col = c * (uSkyC + keyC * nl);',
     '    vec3 R = reflect(-Vv, N);',
     // key light glint + soft window + sky dome reflection
-    '    float g1 = pow(max(dot(R, uSun), 0.0), 220.0) * 9.0;',
-    '    float g2 = smoothstep(0.90, 0.97, dot(R, normalize(uSun + vec3(-0.5, 0.25, 0.2)))) * 0.55;',
-    '    float fr = pow(1.0 - max(dot(N, Vv), 0.0), 2.5);',
+    '    float g1 = pow(max(dot(R, uSun), 0.0), 260.0) * 7.0;',
+    '    float g2 = smoothstep(0.93, 0.98, dot(R, normalize(uSun + vec3(-0.5, 0.25, 0.2)))) * 0.2;',
+    '    float fr = pow(1.0 - max(dot(N, Vv), 0.0), 4.0);',
     '    vec3 env = mix(uGndC * 0.6, uSkyC * 1.3, smoothstep(-0.2, 0.6, R.y));',
-    '    col += keyC * (g1 + g2) + env * (0.10 + 0.55 * fr);',
+    '    col += keyC * (g1 + g2) + env * (0.08 + 0.16 * fr);',
     '  }',
     '  col = waterFog(col, vW);',
     '  gl_FragColor = vec4(tone(col), 1.0);',
