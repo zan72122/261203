@@ -1,6 +1,6 @@
 # a03 ハムスターのお世話ゲーム — PROGRESS
 
-updated: 2026-12-02 21:27 UTC
+updated: 2026-12-02 21:18 UTC
 
 done:
 - Phase 0（外部素材不要の確認・phase0-ok）済み
