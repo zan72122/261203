@@ -155,7 +155,7 @@ const Chip = (() => {
     }
     S.tailPts = T;
     // small involuntary life: breath, blink, ears, whiskers
-    S.breath = Math.sin(S.time * TAU * S.breathRate) * 0.016 + Math.sin(S.time * TAU * 0.31) * 0.004;
+    S.breath = Math.sin(S.time * TAU * S.breathRate) * 0.022 + Math.sin(S.time * TAU * 0.31) * 0.005;
     S.blinkT -= dt; if (S.blinkT < 0) { S.blinkT = 1.6 + rnd() * 4.5; S.blink = 1; }
     S.blink = Math.max(0, S.blink - dt * 7.5);
     for (let s = 0; s < 2; s++) { const rr = M.spring(S.ear[s], S.earV[s], 0, 40, 0.35, dt); S.ear[s] = rr[0]; S.earV[s] = rr[1]; if (rnd() < dt * 0.35) S.earV[s] -= 9 + rnd() * 8; }
@@ -494,7 +494,7 @@ const Chip = (() => {
   function* descend() {
     const H = World.HOLE;
     const dl = trunkLF(H.th + 2 * D, H.y - H.ay - 5.2, -1);
-    S.surface = 'trunk'; S.inHollow = false;
+    S.surface = 'trunk'; S.inHollow = false; S.cam.mode = 'climb'; S.state = 'climb';
     yield* leapTo(dl.p, dl.q, POSE.climbDown, 0.3, 2.4);
     yield* climbTo(TH0 + 8 * D, 8.5, -1, false);
     yield* fadeLimbs(0.06);

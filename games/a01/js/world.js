@@ -45,12 +45,13 @@ float seg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)
 float soft(float d, float w, float b){ return 1.0 - smoothstep(w-b, w+b, d); }
 vec3 bokeh(vec2 p, float s, float seed, float gate){
   vec2 g = p/s; vec2 id = floor(g); vec3 acc = vec3(0.);
-  for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++){
-    vec2 c = id + vec2(float(i), float(j));
+  vec2 st = step(0.5, g - id) - 1.0;                       // only the four nearest cells can reach this pixel
+  for (int j=0;j<=1;j++) for (int i=0;i<=1;i++){
+    vec2 c = id + st + vec2(float(i), float(j));
     float h = h21(c+seed), h2 = h21(c*1.3+seed+4.7), h3 = h21(c*2.1+seed+8.3), h4 = h21(c*0.7+seed+1.9);
     if (h3 > gate) continue;
-    vec2 ctr = c + 0.5 + (vec2(h,h2)-0.5)*0.9;
-    float r = 0.34 + 0.3*h4, d = length(g-ctr);
+    vec2 ctr = c + 0.5 + (vec2(h,h2)-0.5)*0.6;
+    float r = 0.30 + 0.2*h4, d = length(g-ctr);
     float disc = (1.0 - smoothstep(r-0.05, r, d)) * (0.72 + 0.28*smoothstep(r-0.16, r-0.03, d));
     float fl = 0.62 + 0.38*sin(u_time*(0.7+1.6*h) + h2*40.0);
     vec3 col = mix(mix(vec3(1.0,0.92,0.60), vec3(0.72,0.84,0.30), smoothstep(0.3,0.7,h)), vec3(1.0,0.66,0.24), smoothstep(0.75,0.95,h2));
@@ -63,8 +64,8 @@ void main(){
   float az = atan(d.x, -d.z), el = asin(d.y);
   vec2 p = vec2(az, el);
   float up = smoothstep(-0.02, 0.05, el);
-  vec3 lawn = mix(vec3(0.34,0.36,0.13), vec3(0.50,0.40,0.14), fbm(p*vec2(14.,40.)));
-  vec3 deep = mix(vec3(0.07,0.11,0.05), vec3(0.20,0.27,0.09), fbm(p*7.0+2.0));
+  vec3 lawn = mix(vec3(0.34,0.36,0.13), vec3(0.50,0.40,0.14), vn(p*vec2(14.,40.)));
+  vec3 deep = mix(vec3(0.07,0.11,0.05), vec3(0.20,0.27,0.09), vn(p*9.0+2.0)*0.7+vn(p*21.0)*0.3);
   vec3 c = mix(lawn*0.75, deep, up);
   float n1 = fbm(p*8.0+11.0), n2 = fbm(p*5.5+3.0);
   c = mix(c, vec3(0.62,0.50,0.10), smoothstep(0.45,0.75,n1)*up*0.75);       // yellow leaves
@@ -99,7 +100,7 @@ void main(){
   float seat = max(soft(seg(q, vec2(-0.03+sw,0.015), vec2(-0.014+sw,0.015)), 0.003, b*0.7), soft(seg(q, vec2(0.012-sw*0.6,0.015), vec2(0.028-sw*0.6,0.015)), 0.003, b*0.7));
   c = mix(c, vec3(0.75,0.22,0.10), seat*0.8);
   // bokeh: sun glinting through moving leaves
-  vec3 bk = bokeh(p, 0.043, 1.0, 0.22)*0.30 + bokeh(p+vec2(0.31,0.17), 0.026, 7.0, 0.25)*0.22 + bokeh(p+vec2(0.11,0.53), 0.07, 13.0, 0.22)*0.16;
+  vec3 bk = bokeh(p, 0.05, 1.0, 0.34)*0.34 + bokeh(p+vec2(0.31,0.17), 0.031, 7.0, 0.36)*0.24 + bokeh(p+vec2(0.11,0.53), 0.082, 13.0, 0.32)*0.18;
   c += bk * smoothstep(0.02, 0.16, el) * vec3(0.9,0.85,0.6);
   vec3 col = tonemap(c*0.95);
   col = mix(u_bgc, col, smoothstep(-0.012, 0.03, el));
@@ -113,19 +114,18 @@ void main(){ v_p=a_pos; v_n=a_nrm; v_ty=a_ty; gl_Position = u_vp*vec4(a_pos,1.0)
   const trunkFS = `
 in vec3 v_p, v_n; in vec2 v_ty; out vec4 o;
 ${SH.LIGHT}
-float bark(vec2 s){
+float bark(vec2 w){
   // old oak bark: flat plates split by narrow, deep furrows that run up the trunk
-  vec2 w = s;
-  float u1 = w.x*1.0 + fbm(w*vec2(0.07,0.04))*6.0 + fbm(w*vec2(0.5,0.1))*0.55;
-  u1 += 0.85*sin(u1*0.37 + 1.3);                                                  // uneven spacing
+  float u1 = w.x + vn(w*vec2(0.07,0.04))*6.0 + vn(w*vec2(0.5,0.1))*0.55;
+  u1 += 0.85*sin(u1*0.37 + 1.3);                                             // uneven spacing
+  float col = floor(u1/3.14159);
   float f1 = abs(sin(u1));
-  float gap = smoothstep(0.25, 0.6, vn(vec2(floor(u1/3.14159)*7.3, w.y*0.09)));     // furrows open and close along their length
-  float fw = mix(0.18, 0.5, h21(vec2(floor(u1/3.14159), 3.0)));
+  float gap = smoothstep(0.25, 0.6, vn(vec2(col*7.3, w.y*0.09)));             // furrows open and close along their length
+  float fw = mix(0.18, 0.5, h21(vec2(col, 3.0)));
   float plate = mix(smoothstep(0.0, fw, f1), 1.0, gap*0.55);
-  float u2 = w.x*2.1 + fbm(w*vec2(0.5,0.08)+4.0)*5.0;
-  float plate2 = smoothstep(0.0, 0.4, abs(sin(u2)));
-  float cross = smoothstep(0.0, 0.2, abs(2.0*vn(vec2(floor(u1/3.14159)*3.7 + w.x*0.15, w.y*0.23 + fbm(w*vec2(0.6,0.2))*1.6))-1.0));
-  float grain = fbm(w*vec2(5.0, 0.9)) * 0.55 + vn(w*vec2(17.0, 3.5)) * 0.45;
+  float plate2 = smoothstep(0.0, 0.4, abs(sin(w.x*2.1 + vn(w*vec2(0.5,0.08)+4.0)*5.0)));
+  float cross = smoothstep(0.0, 0.2, abs(2.0*vn(vec2(col*3.7 + w.x*0.15, w.y*0.23 + u1*0.3))-1.0));
+  float grain = vn(w*vec2(5.0, 0.9))*0.55 + vn(w*vec2(17.0, 3.5))*0.45;
   return plate*(0.44 + 0.28*plate2 + 0.07*cross) + grain*0.2;
 }
 void main(){
@@ -137,18 +137,22 @@ void main(){
   float hd = length(hq) * (1.0 + 0.07*sin(ha*3.0+1.0) + 0.04*sin(ha*7.0));
   if (hd < 1.0) discard;
   float lip = 1.0 - smoothstep(1.0, 1.75, hd);
-  float e = 0.07;
-  float h0 = bark(s), hx = bark(s+vec2(e,0.)), hy = bark(s+vec2(0.,e));
-  h0 = mix(h0, 0.75 + 0.2*h0, lip);
+  float h0 = bark(s);
   vec3 N = normalize(v_n);
   vec3 T = normalize(cross(vec3(0.,1.,0.), N)), Bt = vec3(0.,1.,0.);
-  float lipSlope = (smoothstep(1.0,1.2,hd) - smoothstep(1.2,1.75,hd));
+  // relief from screen-space slopes of the height: one evaluation of the bark instead of three
+  vec3 dpx = dFdx(v_p), dpy = dFdy(v_p);
+  float hdx = dFdx(h0), hdy = dFdy(h0);
+  vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = (hdx*r1 + hdy*r2) * sign(det);
+  h0 = mix(h0, 0.75 + 0.2*h0, lip);
   vec2 lipDir = normalize(hq + 1e-4);
-  vec3 Np = normalize(N - (T*(hx-h0) + Bt*(hy-h0))*(1.0-lip)*9.0 - (T*lipDir.x + Bt*lipDir.y)*(0.9 - 2.2*smoothstep(1.0,1.75,hd))*lip*0.8);
-  float moss = smoothstep(0.62, 0.86, fbm(s*0.09+3.0) + 0.3*exp(-y/9.0) - 0.15*N.x) * smoothstep(0.3, 0.7, h0);
-  float lich = smoothstep(0.72, 0.86, fbm(s*0.33+17.0));
+  vec3 Np = normalize(abs(det)*N - grad*(1.0-lip)*0.62 - abs(det)*(T*lipDir.x + Bt*lipDir.y)*(0.9 - 2.2*smoothstep(1.0,1.75,hd))*lip*0.8);
+  float moss = smoothstep(0.62, 0.86, vn(s*0.13+3.0)*0.75 + vn(s*0.5)*0.25 + 0.3*exp(-y/9.0) - 0.15*N.x) * smoothstep(0.3, 0.7, h0);
+  float lich = smoothstep(0.74, 0.9, vn(s*0.45+17.0));
   vec3 alb = mix(vec3(0.085,0.062,0.045), vec3(0.38,0.32,0.26), smoothstep(0.06, 0.85, h0));
-  alb *= 0.72 + 0.5*fbm(s*vec2(0.7,0.25)) + 0.12*(vn(s*vec2(9.0,2.0))-0.5);
+  alb *= 0.72 + 0.5*vn(s*vec2(0.9,0.3)) + 0.12*(vn(s*vec2(9.0,2.0))-0.5);
   alb = mix(alb, vec3(0.17,0.22,0.07), moss*0.75);
   alb = mix(alb, vec3(0.50,0.52,0.44), lich*0.3*(1.0-moss));
   alb = mix(alb, vec3(0.40,0.27,0.16), lip*0.6);                  // exposed wood on the lip
@@ -217,7 +221,7 @@ vec4 leaves(vec2 p, float sc, float seed, out float tilt){
 void main(){
   vec2 p = v_p.xz;
   float blur = smoothstep(16.0, 60.0, abs(v_p.z - 6.0));
-  float soilN = fbm(p*0.6);
+  float soilN = vn(p*0.7)*0.65 + vn(p*2.3)*0.35;
   vec3 soil = mix(vec3(0.13,0.09,0.06), vec3(0.26,0.19,0.12), soilN);
   float t1, t2, t3;
   vec4 l1 = leaves(p + vec2(3.7,1.1), 9.5, 1.0, t1);
@@ -228,12 +232,12 @@ void main(){
   alb = mix(alb*(1.0-0.35*l2.a), l2.rgb*0.7, l2.a); tilt = mix(tilt, t2, l2.a);
   alb = mix(alb*(1.0-0.3*l3.a), l3.rgb*0.85, l3.a); tilt = mix(tilt, t3, l3.a);
   // moss / short grass patches
-  float gr = smoothstep(0.55, 0.75, fbm(p*0.07+4.0));
-  vec3 grass = mix(vec3(0.16,0.26,0.06), vec3(0.34,0.42,0.12), fbm(p*vec2(3.0,0.7)));
+  float gr = smoothstep(0.55, 0.75, vn(p*0.09+4.0)*0.7 + vn(p*0.31)*0.3);
+  vec3 grass = mix(vec3(0.16,0.26,0.06), vec3(0.34,0.42,0.12), vn(p*vec2(3.0,0.7)));
   alb = mix(alb, grass, gr*0.7*(1.0 - 0.6*max(l2.a,l3.a)));
   // out of the focal plane everything melts into soft colour
-  vec3 soft = mix(vec3(0.30,0.20,0.09), vec3(0.50,0.36,0.13), fbm(p*0.035));
-  soft = mix(soft, vec3(0.25,0.28,0.10), smoothstep(0.4,0.7,fbm(p*0.02+7.0)));
+  vec3 soft = mix(vec3(0.30,0.20,0.09), vec3(0.50,0.36,0.13), vn(p*0.045)*0.7 + vn(p*0.13)*0.3);
+  soft = mix(soft, vec3(0.25,0.28,0.10), smoothstep(0.4,0.7,vn(p*0.026+7.0)));
   alb = mix(alb, soft, blur); tilt *= 1.0-blur;
   alb = pow(alb, vec3(2.2))*1.1;
   vec3 N = normalize(vec3(tilt*0.5, 1.0, tilt*0.3));
@@ -434,11 +438,11 @@ void main(){
     return u;
   };
   function drawBackground(env) {
-    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     const u = setCommon(pBg, env);
     gl.uniform3fv(u.u_cr, env.cr); gl.uniform3fv(u.u_cu, env.cu); gl.uniform3fv(u.u_cf, env.cf); gl.uniform2fv(u.u_tan, env.tan); gl.uniform3fv(u.u_bgc, env.bgc);
     gl.bindVertexArray(vaoBg); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    gl.depthFunc(gl.LESS); gl.depthMask(true);
   }
   function drawScene(env) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);

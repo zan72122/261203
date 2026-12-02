@@ -161,6 +161,7 @@ void main(){
   float st = 0.0;
   if (a_bw.w > 0.003) st = pouch(P, N, a_bw.w);
   float mat = a_col.a*255.0;
+  if (mat > 1.5 && mat < 2.5) P += N * u_noseTw;          // the nose never quite keeps still
   v_p = P; v_n = N; v_col = a_col.rgb; v_aux = a_aux; v_mat = mat; v_st = st;
   gl_Position = u_vp * vec4(P, 1.0);
 }`;

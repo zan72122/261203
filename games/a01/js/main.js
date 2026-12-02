@@ -148,41 +148,43 @@
     const t = (zp - CAM.pos[2]) / d[2], p = mad(CAM.pos, d, t);
     p[1] = Math.max(p[1], 0.9); p[0] = clamp(p[0], -8, 54); return p;
   };
-  const ptr = { id: null, x0: 0, y0: 0, x: 0, y: 0, moved: false, dish: -1, item: null };
+  // every finger is followed on its own; only one of them can carry food at a time
+  const ptrs = new Map();
   const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pressedDish = i => { for (const p of ptrs.values()) if (p.dish === i) return true; return false; };
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault(); Snd.start(); game.idleT = 0;
-    if (ptr.id !== null) return;
     const [x, y] = pos(e);
-    ptr.id = e.pointerId; ptr.x0 = ptr.x = x; ptr.y0 = ptr.y = y; ptr.moved = false; ptr.item = null; ptr.dish = hitDish(x, y);
+    const p = { x0: x, y0: y, x, y, moved: false, item: null, dish: hitDish(x, y) };
+    ptrs.set(e.pointerId, p);
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
-    if (ptr.dish >= 0) ev('take');
+    if (p.dish >= 0) ev('take');
   }, { passive: false });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerId !== ptr.id) return; e.preventDefault();
-    const [x, y] = pos(e); ptr.x = x; ptr.y = y;
-    if (Math.hypot(x - ptr.x0, y - ptr.y0) > 14) ptr.moved = true;
-    if (ptr.dish >= 0 && ptr.moved && !ptr.item) {
-      const k = DISH[ptr.dish].kind;
-      ptr.item = spawnItem(k, dragPoint(x, y), null, { state: 'drag', cap: false, w: [0, 0, 0] });
-      ptr.item.q = qlook([1, 0, 0.2], [0, 1, 0]);
-      game.drag = { item: ptr.item }; Chip.dragStarted();
+    const p = ptrs.get(e.pointerId); if (!p) return; e.preventDefault();
+    const [x, y] = pos(e); p.x = x; p.y = y;
+    if (Math.hypot(x - p.x0, y - p.y0) > 14) p.moved = true;
+    if (p.dish >= 0 && p.moved && !p.item && !game.drag) {
+      const k = DISH[p.dish].kind;
+      p.item = spawnItem(k, dragPoint(x, y), null, { state: 'drag', cap: false, w: [0, 0, 0] });
+      p.item.q = qlook([1, 0, 0.2], [0, 1, 0]);
+      game.drag = { item: p.item }; Chip.dragStarted();
     }
-    if (ptr.item && ptr.item.state === 'drag') { const p = dragPoint(x, y); ptr.item.v = scl(sub(p, ptr.item.p), 8); ptr.item.p = p; }
+    if (p.item && p.item.state === 'drag') { const d = dragPoint(x, y); p.item.v = scl(sub(d, p.item.p), 8); p.item.p = d; }
   }, { passive: false });
-  const up = e => {
+  const up = cancelled => e => {
     Snd.start();
-    if (e.pointerId !== ptr.id) return; e.preventDefault();
+    const p = ptrs.get(e.pointerId); if (!p) return; e.preventDefault(); ptrs.delete(e.pointerId);
     const [x, y] = pos(e);
-    if (ptr.item) {
-      if (ptr.item.state === 'drag') { ptr.item.state = 'fall'; ptr.item.v = [clamp(ptr.item.v[0], -60, 60), 0, 0]; ptr.item.w = [(rnd() - .5) * 10, (rnd() - .5) * 10, (rnd() - .5) * 10]; }
-      game.drag = null;
-    } else if (ptr.dish >= 0) tossFromDish(ptr.dish);
-    else if (!ptr.moved) tap(x, y);
-    ptr.id = null; ptr.item = null; ptr.dish = -1;
+    if (p.item) {
+      if (p.item.state === 'drag') { p.item.state = 'fall'; p.item.v = [clamp(p.item.v[0], -60, 60), 0, 0]; p.item.w = [(rnd() - .5) * 10, (rnd() - .5) * 10, (rnd() - .5) * 10]; }
+      if (game.drag && game.drag.item === p.item) game.drag = null;
+    } else if (cancelled) { /* nothing */ }
+    else if (p.dish >= 0) tossFromDish(p.dish);
+    else if (!p.moved) tap(x, y);
   };
-  canvas.addEventListener('pointerup', up, { passive: false });
-  canvas.addEventListener('pointercancel', up, { passive: false });
+  canvas.addEventListener('pointerup', up(false), { passive: false });
+  canvas.addEventListener('pointercancel', up(true), { passive: false });
   ['touchend', 'click'].forEach(n => document.addEventListener(n, () => Snd.start(), { passive: true }));
   ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick', 'selectstart'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
   function tossFromDish(i) {
@@ -254,7 +256,6 @@
     gl.clearColor(0.3, 0.33, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     fillOcc();
     const env = { vp: VP, cam: CAM.pos, time: game.t, occ, expo: 1.0, cr, cu, cf, tan: [tanX, tanY], bgc: [0.50, 0.46, 0.25] };
-    World.drawBackground(env);
     World.drawScene(env);
     World.beginProps(env, false);
     for (const it of game.items) {
@@ -266,13 +267,14 @@
     }
     ChipR.setBones(S.W, dt);
     const lod = clamp(pxPerCm() * DPR / 2 / 26, 0.3, 1) * quality;
-    ChipR.draw({ vp: VP, cam: CAM.pos, time: game.t, occ, occSelf: occNone, expo: 1.0, px: PR[5] * canvas.height / 2, pouch: S.pouchW, pouchN: S.pouchN, lid: Chip.lids(), shade: S.shade, lod: clamp(lod, 0.22, 1), wind: [0.02 * Math.sin(game.t * 0.7), 0, 0.012 * Math.sin(game.t * 0.9 + 1)] });
+    ChipR.draw({ vp: VP, cam: CAM.pos, time: game.t, occ, occSelf: occNone, expo: 1.0, px: PR[5] * canvas.height / 2, pouch: S.pouchW, pouchN: S.pouchN, lid: Chip.lids(), nose: (0.012 + 0.03 * Math.min(S.sniff, 1)) * Math.sin(game.t * 34) * (0.4 + 0.6 * M.vnoise1(game.t * 2.3)), shade: S.shade, lod: clamp(lod, 0.22, 1), wind: [0.02 * Math.sin(game.t * 0.7), 0, 0.012 * Math.sin(game.t * 0.9 + 1)] });
     World.beginLeaves(env);
     for (const l of game.leaves) {
       const q = qmul(qaa([0, 1, 0], l.yaw), qmul(qaa([1, 0, 0], l.state === 'fall' ? l.roll : l.roll), qaa([0, 0, 1], l.state === 'fall' ? Math.sin(l.age * 2.3 + l.ph) * 0.9 : 0)));
       World.drawLeaf(mTRS(l.p, q, [l.size, l.size, l.size]), l.hue, l.curl);
     }
     World.endLeaves();
+    World.drawBackground(env);      // last: only the pixels still empty pay for the bokeh
     // --- the bowls ---
     if (Q.get('hud') === '0') return;
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -281,7 +283,7 @@
     World.beginProps(henv, true);
     const tilt = 0.95, s = dishR / 1.72, hint = game.idleT > 9 ? 1 : 0;
     for (let i = 0; i < 2; i++) {
-      const dsh = DISH[i], press = (ptr.dish === i) ? 0.94 : 1;
+      const dsh = DISH[i], press = pressedDish(i) ? 0.93 : 1;
       World.drawProp(6, hudM(dsh.x, dsh.y, s * press, tilt, mTRS([0, 0, 0], qaa([0, 0, 1], Math.PI / 2))), { seed: i });
       const n = i === 0 ? 6 : 11;
       for (let k = 0; k < n; k++) {
