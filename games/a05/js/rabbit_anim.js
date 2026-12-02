@@ -121,8 +121,9 @@
       earL: { sw: 0, back: 0, spread: 0 }, earR: { sw: 0, back: 0, spread: 0 },
       noseRate: 3.0, noseAmp: 1, chew: 0, lid: 0, breath: 1.0,
       hop: -1, hopAmt: 1, tailUp: 0, shake: 0, digRate: 0, jawOpen: 0,
-      fluff: 0, dirt: 0, kick: 0, twist: 0
+      fluff: 0, dirt: 0, kick: 0, twist: 0, lean: [0, 0, 0], earFlick: 0
     };
+    this.leanV = [0, 0, 0];
     this.w = { stand: 0, flat: 0, down: 0, dig: 0, reach: 0, groom: 0 };
     this.sLookY = new Spring(0); this.sLookP = new Spring(0);
     this.ear = {
@@ -214,6 +215,22 @@
     ];
   };
   Rabbit.prototype.mouthWorld = function () { return this.boneWorld('head', RM.MOUTH); };
+  // where would the mouth be (in root space) for a given static pose mix?
+  Rabbit.prototype.probe = function (weights) {
+    var i, sp = this.pos, sy = this.yaw, spi = this.pitch, sr = this.roll;
+    for (i = 0; i < NB; i++) {
+      this.rot[i][0] = this.rot[i][1] = this.rot[i][2] = 0;
+      this.tr[i][0] = this.tr[i][1] = this.tr[i][2] = 0;
+      this.sc[i][0] = this.sc[i][1] = this.sc[i][2] = 1;
+      this.qOver[i] = null;
+    }
+    this.pos = [0, 0, 0]; this.yaw = 0; this.pitch = 0; this.roll = 0;
+    for (var k in weights) this.addPose(k, weights[k]);
+    this.computeMatrices();
+    var m = this.mouthWorld();
+    this.pos = sp; this.yaw = sy; this.pitch = spi; this.roll = sr;
+    return m;
+  };
   Rabbit.prototype.noseWorld = function () { return this.boneWorld('nose', RM.NOSE_C); };
 
   var OCC_DEF = [
@@ -282,6 +299,18 @@
       this.addRot('spine', 0, 18 * this.twist, 14 * this.twist);
       this.addRot('chest', 0, 14 * this.twist, 10 * this.twist);
       this.addRot('head', 0, -20 * this.twist, -25 * this.twist);
+    }
+
+    // ---- lean: stretch the front of the body toward something (world vector, cm) ----
+    {
+      var cyl = Math.cos(-this.yaw), syl = Math.sin(-this.yaw);
+      var lxw = c.lean[0] * cyl + c.lean[2] * syl, lzw = -c.lean[0] * syl + c.lean[2] * cyl;
+      this.leanV[0] = M.damp(this.leanV[0], lxw, 9, dt);
+      this.leanV[1] = M.damp(this.leanV[1], c.lean[1], 9, dt);
+      this.leanV[2] = M.damp(this.leanV[2], lzw, 9, dt);
+      var tc = this.tr[BI.chest], tn = this.tr[BI.neck];
+      tc[0] += this.leanV[0] * 0.5; tc[1] += this.leanV[1] * 0.5; tc[2] += this.leanV[2] * 0.5;
+      tn[0] += this.leanV[0] * 0.5; tn[1] += this.leanV[1] * 0.5; tn[2] += this.leanV[2] * 0.5;
     }
 
     // ---- breathing: quick shallow flank flutter ----
@@ -403,7 +432,8 @@
     var self = this;
     ['L', 'R'].forEach(function (sd, si) {
       var sg = si ? -1 : 1, e = self.ear[sd], t = c['ear' + sd];
-      var sw = e.sw.step(t.sw, 22, 0.7, dt), bk = e.back.step(t.back, 13, 0.75, dt), spd = e.spread.step(t.spread, 13, 0.8, dt);
+      var fl = c.earFlick > 0 ? Math.sin(time * 55 + si * 2) * c.earFlick * 0.5 : 0;
+      var sw = e.sw.step(t.sw + fl, 22, 0.7, dt), bk = e.back.step(t.back, 13, 0.75, dt), spd = e.spread.step(t.spread + fl * 0.3, 13, 0.8, dt);
       var fxs = e.flopX.step(az, 16, 0.32, dt), fzs = e.flopZ.step(ax, 16, 0.32, dt);
       var axis = M.norm([0.20 * sg, 1.0, -0.20]);
       var q = M.qAxis([1, 0, 0], (-104 * bk + fxs * 16) * D2R);

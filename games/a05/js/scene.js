@@ -11,10 +11,10 @@
     this.noise = G.noiseTexture(256, 11);
 
     // dig state (x, z, radius, depth/height)
-    this.holeA = new Float32Array([62, -58, 9.5, 0]);
-    this.holeB = new Float32Array([-34, 30, 9.0, 0]);
-    this.mound = new Float32Array([96, -60, 30, 0]);
-    this.patch = new Float32Array([64, -58, 15, 1]);
+    this.holeA = new Float32Array([32, -38, 9.5, 0]);
+    this.holeB = new Float32Array([26, 50, 9.0, 0]);
+    this.mound = new Float32Array([-8, -40, 30, 0]);
+    this.patch = new Float32Array([33, -38, 15, 1]);
     this.press = new Float32Array(8 * 4);
     this.farCol = [0.20, 0.36, 0.085];
 
@@ -94,6 +94,10 @@
     return lawnH(x, z) + holeH(x, z, this.holeA) + holeH(x, z, this.holeB) + moundH(x, z, this.mound);
   };
   Scene.prototype.lawnHeight = lawnH;
+  // surface the rabbit hops on: never falls into a burrow by accident
+  Scene.prototype.walkHeight = function (x, z) {
+    return lawnH(x, z) + Math.max(0, holeH(x, z, this.holeA)) + Math.max(0, holeH(x, z, this.holeB)) + moundH(x, z, this.mound);
+  };
 
   Scene.prototype.setTerrainUniforms = function (p) {
     var gl = G.gl;

@@ -3,7 +3,7 @@
   'use strict';
   var A = window.A05;
   var S = {};
-  var NB = 27, NOCC = 16;
+  var NB = 27, NOCC = 20;
   S.NOCC = NOCC;
 
   var HEAD = 'precision highp float;\n';
@@ -585,20 +585,23 @@
     '  vec3 hedge = mix(vec3(0.018,0.050,0.016), vec3(0.075,0.16,0.040), n1.r*0.6+n2.g*0.6);',
     '  hedge *= 0.55 + 0.9*smoothstep(-0.05, hedgeTop, el);',
     '  col = mix(hedge, col, smoothstep(hedgeTop-0.02, hedgeTop+0.02, el));',
-    '  float bk = bokeh(uv, 26.0, 3.0, 0.60) + 0.7*bokeh(uv, 43.0, 11.0, 0.66);',
+    '  float bk = bokeh(uv, 17.0, 3.0, 0.62) + 0.6*bokeh(uv, 29.0, 11.0, 0.70);',
     '  float inFol = smoothstep(treeTop+0.04, treeTop-0.03, el)*smoothstep(-0.03, 0.02, el);',
     '  col += vec3(0.42,0.58,0.20)*bk*inFol*0.22;',
-    '  float gl2 = bokeh(uv + 0.5, 34.0, 23.0, 0.80);',
+    '  float gl2 = bokeh(uv + 0.5, 22.0, 23.0, 0.84);',
     '  col += vec3(1.0,0.97,0.80)*gl2*smoothstep(hedgeTop-0.03, hedgeTop+0.06, el)*smoothstep(treeTop+0.05, treeTop-0.05, el)*0.45;',
-    // flower border at the foot of the hedge, as soft discs of colour
-    '  float bed = smoothstep(-0.045, -0.02, el)*smoothstep(0.075, 0.03, el);',
-    '  vec2 fuv = uv*vec2(1.0, 1.0);',
-    '  float f1 = bokeh(fuv, 21.0, 41.0, 0.60);',
-    '  float f2 = bokeh(fuv + 0.31, 17.0, 57.0, 0.66);',
-    '  float f3 = bokeh(fuv + 0.77, 26.0, 71.0, 0.70);',
-    '  col = mix(col, vec3(0.80,0.26,0.34), clamp(f1*bed*0.8,0.0,1.0));',
-    '  col = mix(col, vec3(0.92,0.74,0.22), clamp(f2*bed*0.75,0.0,1.0));',
-    '  col = mix(col, vec3(0.88,0.86,0.84), clamp(f3*bed*0.7,0.0,1.0));',
+    // flower border at the foot of the hedge: big soft blurs of colour, no hard discs
+    '  float bed = smoothstep(-0.05, -0.022, el)*smoothstep(0.085, 0.02, el);',
+    '  vec3 fn = texture2D(uNoise, uv*vec2(2.3, 3.0) + 0.45).rgb;',
+    '  vec3 fn2 = texture2D(uNoise, uv*vec2(5.1, 6.0) + 0.12).rgb;',
+    '  float p1 = smoothstep(0.56, 0.72, fn.r + 0.25*fn2.g - 0.12);',
+    '  float p2 = smoothstep(0.58, 0.74, fn.g + 0.25*fn2.b - 0.12);',
+    '  float p3 = smoothstep(0.60, 0.76, fn.b + 0.25*fn2.r - 0.12);',
+    '  col = mix(col, vec3(0.74,0.22,0.30), p1*bed*0.80);',
+    '  col = mix(col, vec3(0.88,0.68,0.16), p2*bed*0.75);',
+    '  col = mix(col, vec3(0.86,0.84,0.82), p3*bed*0.70);',
+    '  float fb = bokeh(uv + 0.31, 19.0, 57.0, 0.72);',
+    '  col += vec3(1.0,0.9,0.75)*fb*bed*0.10;',
     // far lawn
     '  col = mix(uFarCol, col, smoothstep(-0.05, -0.028, el));',
     // warm haze toward the sun
