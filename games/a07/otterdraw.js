@@ -290,7 +290,7 @@
     // bare skin: nose leather, paw pads, eyelid rims, mouth
     '    float bump = texture2D(uNoise, uv * 55.0).g;',
     '    vec3 skinC = vec3(0.075, 0.050, 0.045) * (0.7 + 0.6 * bump);',     // nose / lids
-    '    float gloss = 0.55;',
+    '    float gloss = mix(0.06, 0.55, smoothstep(0.034, 0.018, length(vRest - uNoseRest)));',
     '    if (vRest.y < -0.1) { skinC = vec3(0.20, 0.125, 0.11) * (0.75 + 0.5 * bump); gloss = 0.18; }',  // pads
     '    if (naked > 1.5) { skinC = vec3(0.34, 0.11, 0.10) * (0.8 + 0.3 * bump); gloss = 0.5; }',        // mouth
     // nostrils: two dark commas on the nose pad

@@ -6,6 +6,9 @@
   var canvas = document.getElementById('stage');
   var gl = G.init(canvas);
   if (!gl) return;
+  // Safari may drop the GL context when the tab is backgrounded: start over cleanly when it returns
+  canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+  canvas.addEventListener('webglcontextrestored', function () { location.reload(); });
   var Q = {};
   location.search.replace(/[?&]([^=&]+)=([^&]*)/g, function (_, k, v) { Q[k] = decodeURIComponent(v); });
   A.Q = Q;
@@ -77,13 +80,13 @@
     if (snap) { cam.look = V.copy(cam.lookT); cam.fov = cam.fovT; cam.lv = [0, 0, 0]; cam.fv = 0; }
   };
   function camUpdate(dt) {
-    var w = 2.4;
+    var w = 3.1;
     for (var i = 0; i < 3; i++) {
       var st = { x: cam.look[i], v: cam.lv[i] };
       A.spring(st, cam.lookT[i], w, dt); cam.look[i] = st.x; cam.lv[i] = st.v;
     }
     var sf = { x: cam.fov, v: cam.fv };
-    A.spring(sf, cam.fovT, 2.2, dt); cam.fov = sf.x; cam.fv = sf.v;
+    A.spring(sf, cam.fovT, 2.8, dt); cam.fov = sf.x; cam.fv = sf.v;
   }
   function camMatrices(tw, th) {
     var eye = W.EYE;

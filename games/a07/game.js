@@ -223,7 +223,7 @@
     return [
       call(function () { o.uprT = 0; o.setHands('foot'); o.goTo(W.STAGE[0], W.STAGE[1] + 0.02, { speed: 0.7, faceYaw: 0.95 }); g.closeUp = 30; o.lookT = V.copy(W.EYE); }),
       until(function () { return !o.goal; }),
-      wait(1.25),
+      wait(1.9),
       call(function () { o.crouchT = 1; o.lookT = V.add(o.headPos, V.add(V.scale(o.face(), 0.5), [0, -0.1, 0])); o.squint = 1; }),
       wait(0.28),
       call(function () { o.crouchT = 0.3; o.startShake(1.6); Snd('shake', 1.6); g.shakeGlass = 0; }),
@@ -575,6 +575,9 @@
     if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
       // the whole chute, top to splash
       c = [-0.10, 0.24, -0.3]; h = 1.16;
+    } else if (g.seqName === 'exit' && o.path) {
+      // climbing out: keep both the shore and the place it is heading for in view
+      c = [A.clamp(n[4][0] - 0.12, -0.3, 0.5), 0.10, 0.1]; h = 0.92;
     } else if (g.where === 'water' || g.seqName === 'dive') {
       c = [A.clamp(n[4][0] * 0.55 + 0.32, 0.25, 0.95), -0.12, 0]; h = 1.0;
       if (o.tread.x > 0.5) { c = [n[5][0], -0.06, n[5][2]]; h = 0.62; }
