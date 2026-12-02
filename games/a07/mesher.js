@@ -221,16 +221,18 @@
       }
     }
     for (pn = 0; pn < propNames.length; pn++) props[propNames[pn]] /= wsum;
-    // top 3 bones
+    return { bw: bw, props: props, flow: fl, nearest: nearest, limb: limb / wsum };
+  };
+  Mesher.top3 = function (bw, nBones) {
     var bi = [0, 0, 0], bv = [0, 0, 0];
-    for (i = 0; i < nBones; i++) {
+    for (var i = 0; i < nBones; i++) {
       var v = bw[i];
       if (v > bv[0]) { bv[2] = bv[1]; bi[2] = bi[1]; bv[1] = bv[0]; bi[1] = bi[0]; bv[0] = v; bi[0] = i; }
       else if (v > bv[1]) { bv[2] = bv[1]; bi[2] = bi[1]; bv[1] = v; bi[1] = i; }
       else if (v > bv[2]) { bv[2] = v; bi[2] = i; }
     }
     var s = bv[0] + bv[1] + bv[2];
-    return { bones: bi, w: [bv[0] / s, bv[1] / s, bv[2] / s], props: props, flow: fl, nearest: nearest, limb: limb / wsum };
+    return { bones: bi, w: [bv[0] / s, bv[1] / s, bv[2] / s] };
   };
 
   // simple parametric meshes -------------------------------------------------

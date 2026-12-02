@@ -189,6 +189,23 @@
     return mix(hash1(i), hash1(i + 1), f) * 2 - 1;
   }
 
+  // 3D value noise + fbm (geometry displacement, patterns)
+  function hash3(x, y, z) { var s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+  function vnoise(x, y, z) {
+    var ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    var fx = x - ix, fy = y - iy, fz = z - iz;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+    var a = hash3(ix, iy, iz), b = hash3(ix + 1, iy, iz), c = hash3(ix, iy + 1, iz), d = hash3(ix + 1, iy + 1, iz);
+    var e = hash3(ix, iy, iz + 1), f = hash3(ix + 1, iy, iz + 1), g = hash3(ix, iy + 1, iz + 1), h = hash3(ix + 1, iy + 1, iz + 1);
+    return mix(mix(mix(a, b, fx), mix(c, d, fx), fy), mix(mix(e, f, fx), mix(g, h, fx), fy), fz);
+  }
+  function fbm3(x, y, z, oct) {
+    var s = 0, a = 0.5, t = 0;
+    for (var i = 0; i < (oct || 4); i++) { s += a * vnoise(x, y, z); t += a; x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; }
+    return s / t;
+  }
+  A.vnoise = vnoise; A.fbm3 = fbm3; A.hash3 = hash3;
+
   A.V = V; A.M = M; A.RNG = RNG;
   A.clamp = clamp; A.sat = sat; A.mix = mix; A.smooth = smooth; A.ease = ease;
   A.spring = spring; A.damp = damp; A.dampV = dampV; A.noise1 = noise1; A.hash1 = hash1;

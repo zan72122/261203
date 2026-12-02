@@ -292,7 +292,7 @@
     '    if (naked > 1.5) { skinC = vec3(0.34, 0.11, 0.10) * (0.8 + 0.3 * bump); gloss = 0.5; }',        // mouth
     // nostrils: two dark commas on the nose pad
     '    vec3 q = vRest - uNoseRest;',
-    '    float nost = smoothstep(0.0032, 0.0018, length(vec2(abs(q.z) - 0.0046, q.y + 0.0012) * vec2(1.0, 1.25))) * step(0.0, q.x + 0.004);',
+    '    float nost = smoothstep(0.0034, 0.0020, length(vec2(abs(q.z) - 0.0052, q.y + 0.0014) * vec2(1.0, 1.25))) * step(0.0, q.x + 0.004);',
     '    skinC *= 1.0 - 0.85 * nost;',
     '    float nl = clamp(NL * 0.7 + 0.3, 0.0, 1.0);',
     '    float sp = pow(max(dot(N, Hh), 0.0), 60.0) * gloss * 1.6 * (1.0 - nost);',
@@ -466,7 +466,7 @@
     gl.uniform4f(u.uShake, st.shake[0], st.shake[1], st.shake[2], st.shake[3]);
     gl.uniform3f(u.uGrav, st.grav[0], st.grav[1], st.grav[2]);
     gl.uniform3f(u.uFlowW, st.flowW[0], st.flowW[1], st.flowW[2]);
-    gl.uniform3f(u.uNoseRest, OM.HC[0] + 0.0635, OM.HC[1] - 0.001, 0);
+    gl.uniform3f(u.uNoseRest, OM.HC[0] + 0.0630 * OM.HEAD_SCALE, OM.HC[1] - 0.001 * OM.HEAD_SCALE, 0);
     // strand LOD: keep a strand cell ≈ 3.2 px on screen
     var pxPerM = F.pxPerM;
     var cell0 = 0.00042;                       // finest strand spacing (m)

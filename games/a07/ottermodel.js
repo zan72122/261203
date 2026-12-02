@@ -20,9 +20,10 @@
   OM.SPX = SPX;
   var HC = [0.385, 0.004, 0];           // head bone origin
   OM.HC = HC;
-  var JAW_H = [HC[0] - 0.004, HC[1] - 0.019, 0]; // jaw hinge
+  var JAW_H = [HC[0] - 0.004 * 1.13, HC[1] - 0.019 * 1.13, 0]; // jaw hinge (scaled with the head)
   OM.JAW_H = JAW_H;
-  OM.JAW_OPEN0 = 0.26;                  // bind pose has the mouth this far open (rad)
+  OM.JAW_OPEN0 = 0.26;
+  OM.HEAD_SCALE = 1.13;                  // bind pose has the mouth this far open (rad)
   var TLX = [-0.045, -0.09, -0.135, -0.18, -0.225, -0.27, -0.32]; // tail nodes
   OM.TLX = TLX;
   var GROUND = -0.113;
@@ -146,9 +147,10 @@
     pr.push(E(B.NK1, [hx - 0.022, hy - 0.019, 0], [0.034, 0.024, 0.034], 0.022, P(0.008, 1.0, 0, 0.9), back, { ws: 0.02 }));
     // lower jaw (modelled open by JAW_OPEN0, rotates about the hinge)
     var jo = -OM.JAW_OPEN0;
-    var j0 = rotZ([hx + 0.002, hy - 0.0255, 0], JAW_H, jo), j1 = rotZ([hx + 0.043, hy - 0.0255, 0], JAW_H, jo);
+    var JH0 = [hx - 0.004, hy - 0.019, 0];
+    var j0 = rotZ([hx + 0.002, hy - 0.0255, 0], JH0, jo), j1 = rotZ([hx + 0.043, hy - 0.0255, 0], JH0, jo);
     pr.push(C(B.JAW, j0, j1, 0.0165, 0.0100, 0.0035, P(0.002, 1.0, 0, 0.15), hflow, { ws: 0.007, zs: 1.3, ys: 0.8 }));
-    var j2 = rotZ([hx + 0.0485, hy - 0.0245, 0], JAW_H, jo);
+    var j2 = rotZ([hx + 0.0485, hy - 0.0245, 0], JH0, jo);
     pr.push(E(B.JAW, j2, [0.0072, 0.0058, 0.0100], 0.0035, P(0.0014, 1.0, 0, 0.1), hflow, { ws: 0.007 }));
 
     // ---- limbs ----
@@ -186,12 +188,12 @@
   };
 
   // eye centres (rest space): found by marching outward to the skin so the bead sits proud of the fur
-  OM.EYE_R = 0.0064;
+  OM.EYE_R = 0.0071;
   var eyeCache = null;
   OM.placeEyes = function (field) {
     eyeCache = {};
     [-1, 1].forEach(function (s) {
-      var a = [HC[0] + 0.012, HC[1] + 0.002, 0.007 * s], d = V.norm([0.60, 0.42, 0.47 * s]);
+      var a = [HC[0] + 0.014, HC[1] + 0.002, 0.008 * s], d = V.norm([0.60, 0.42, 0.47 * s]);
       var t = 0;
       for (var i = 0; i < 400; i++) { t += 0.00025; if (field.sdf(a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t) > 0) break; }
       eyeCache[s] = V.addS(a, d, t - OM.EYE_R * 0.62);
@@ -215,9 +217,33 @@
       A.mix(A.mix(h(0, 0, 1), h(1, 0, 1), fx), A.mix(h(0, 1, 1), h(1, 1, 1), fx), fy), fz);
   }
 
+  // axial chain (tail tip → neck): each bone owns [lo, hi] along rest x
+  var CHAIN = [];
+  (function () {
+    var i;
+    for (i = 5; i >= 0; i--) CHAIN.push({ bone: B.T0 + i, lo: TLX[i + 1], hi: TLX[i] });
+    CHAIN.push({ bone: B.SP0, lo: TLX[0], hi: SPX[1] });
+    for (i = 1; i < 7; i++) CHAIN.push({ bone: i, lo: SPX[i], hi: SPX[i + 1] });
+    CHAIN[0].lo = -9; CHAIN[CHAIN.length - 1].hi = 9;
+  })();
+  function chainW(c, x) {
+    var C = CHAIN[c], w = 1;
+    if (c > 0) { var hl = 0.42 * Math.min(C.hi - C.lo, CHAIN[c - 1].hi - CHAIN[c - 1].lo); if (C.lo < -1) hl = 0.02; w *= A.smooth(C.lo - hl, C.lo + hl, x); }
+    if (c < CHAIN.length - 1) { var hh = 0.42 * Math.min(C.hi - C.lo, CHAIN[c + 1].hi - CHAIN[c + 1].lo); if (C.hi > 1) hh = 0.02; w *= 1 - A.smooth(C.hi - hh, C.hi + hh, x); }
+    return w;
+  }
+
   OM.build = function () {
     var t0 = Date.now();
     var prims = OM.buildPrims();
+    // a slightly larger head reads as a young, round-faced otter
+    prims.forEach(function (p) {
+      if (p.bone !== B.HEAD && p.bone !== B.JAW) return;
+      var k = OM.HEAD_SCALE;
+      function sc(v) { return [HC[0] + (v[0] - HC[0]) * k, HC[1] + (v[1] - HC[1]) * k, v[2] * k]; }
+      if (p.t === 0) { p.c = sc(p.c); p.r = [p.r[0] * k, p.r[1] * k, p.r[2] * k]; }
+      else { p.a = sc(p.a); p.b = sc(p.b); p.r1 *= k; p.r2 *= k; }
+    });
     var field = Mesher.field(prims);
     var hx = HC[0], hy = HC[1];
 
@@ -265,6 +291,18 @@
         pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z;
         nrm[o * 3] = nx; nrm[o * 3 + 1] = ny; nrm[o * 3 + 2] = nz;
         var bl = Mesher.blend(field, x, y, z, B.N, names);
+        // spine + tail weights: redistribute along the body axis so exactly two neighbours blend at each joint
+        var bwA = bl.bw, wAx = 0, bq;
+        for (bq = 0; bq < 7; bq++) { wAx += bwA[bq]; bwA[bq] = 0; }
+        for (bq = B.T0; bq <= B.T5; bq++) { wAx += bwA[bq]; bwA[bq] = 0; }
+        if (wAx > 0) {
+          for (var cq = 0; cq < CHAIN.length; cq++) {
+            var cw = chainW(cq, x);
+            if (cw > 0) bwA[CHAIN[cq].bone] += wAx * cw;
+          }
+        }
+        var t3 = Mesher.top3(bwA, B.N);
+        bl.bones = t3.bones; bl.w = t3.w;
         bone[o * 3] = bl.bones[0]; bone[o * 3 + 1] = bl.bones[1]; bone[o * 3 + 2] = bl.bones[2];
         wgt[o * 3] = bl.w[0]; wgt[o * 3 + 1] = bl.w[1]; wgt[o * 3 + 2] = bl.w[2];
         var fl = V.orth(bl.flow, [nx, ny, nz], [-1, 0, 0]);
@@ -276,7 +314,7 @@
         var nz1 = vnoise(x * 90, y * 90, z * 90) - 0.5, nz2 = vnoise(x * 35 + 9, y * 35, z * 35) - 0.5;
 
         // --- coat pattern: pale face / throat / chest ---
-        var lx = x - hx, ly = y - hy, az = Math.abs(z);
+        var HS = OM.HEAD_SCALE, lx = (x - hx) / HS, ly = (y - hy) / HS, az = Math.abs(z) / HS;
         if (x > 0.30) {
           // boundary line through the face: under the nose → under the eye → below the ear → down the neck
           var line = lx > 0.03 ? A.mix(0.001, -0.005, A.sat((lx - 0.03) / 0.035)) : A.mix(-0.008, 0.001, A.sat((lx + 0.04) / 0.07));
@@ -317,7 +355,7 @@
         if (inMouth) {
           // upper palate faces down & lies under the muzzle; lower jaw top faces up
           var jawTopY = (JAW_H[1]) + (x - JAW_H[0]) * Math.tan(-OM.JAW_OPEN0) + 0.004;
-          if ((ny < -0.55 && ly > (jawTopY - hy) + 0.004) || (ny > 0.55 && y < jawTopY + 0.004 && bl.bones[0] === B.JAW && bl.w[0] > 0.5)) {
+          if ((ny < -0.55 && y > jawTopY + 0.004) || (ny > 0.55 && y < jawTopY + 0.004 && bl.bones[0] === B.JAW && bl.w[0] > 0.5)) {
             naked = 2;
           }
         }
@@ -346,6 +384,8 @@
     var root = [], dir = [], par = [], idx = [];
     var SEG = 7, n = 0;
     function add(r, d, len, droop, ph) {
+      var hs = OM.HEAD_SCALE;
+      r = [hx + (r[0] - hx) * hs, hy + (r[1] - hy) * hs, r[2] * hs];
       var base = n * (SEG + 1) * 2;
       for (var i = 0; i <= SEG; i++) {
         for (var sd = -1; sd <= 1; sd += 2) {

@@ -1,7 +1,7 @@
-// a07 — main loop (bootstrap version: model viewer)
+// a07 — main loop: passes, camera, input plumbing, quality governor.
 (function () {
   'use strict';
-  var A = window.A07, G = A.G, V = A.V, M = A.M, OM = A.OtterModel, OD = A.OtterDraw;
+  var A = window.A07, G = A.G, V = A.V, M = A.M, OM = A.OtterModel, OD = A.OtterDraw, W = A.World, S = A.Scene, FX = A.FX;
   var canvas = document.getElementById('stage');
   var gl = G.init(canvas);
   if (!gl) return;
@@ -10,14 +10,17 @@
   A.Q = Q;
 
   OD.init();
-  console.log('otter mesh', JSON.stringify(OM.stats), 'maxVU', G.maxVU);
+  S.init();
+  FX.init();
   var noise = G.texture(256, 256, OD.noiseTex(256, 5), { mip: true });
-  var white = G.texture(1, 1, new Uint8Array([255, 255, 255, 255]));
+  var SH = 2048;
+  var shadowT = G.target(SH, SH, true, { clamp: true, nearest: true });
+  var sceneT = null, reflT = null;
 
   var F = {
-    vp: M.ident(), cam: [0, 0, 1], pxPerM: 1000, time: 0,
-    sun: V.norm([-0.45, 0.8, 0.55]), sunC: [1.75, 1.6, 1.38], skyC: [0.30, 0.36, 0.42], gndC: [0.16, 0.13, 0.10],
-    shadowM: M.ident(), shadowTex: white, water: [0.6, 0.05, 0, 1], rip: new Float32Array(24),
+    vp: M.ident(), cam: V.copy(W.EYE), pxPerM: 1000, pxK: 1000, pxPerGlass: 1000, time: 0, w: 1, h: 1,
+    sun: V.norm([-0.50, 0.78, 0.52]), sunC: [1.9, 1.72, 1.45], skyC: [0.26, 0.31, 0.37], gndC: [0.15, 0.125, 0.10],
+    shadowM: M.ident(), shadowTex: shadowT.tex, water: [W.GLASS_Z, W.POOL_X0, 1, 1], rip: FX.rip,
     apply: function (p) {
       var u = p.u;
       if (u.uCam) gl.uniform3fv(u.uCam, F.cam);
@@ -35,48 +38,166 @@
   };
   A.F = F;
 
+  // light-space matrix (static: covers the whole exhibit)
+  (function () {
+    var c = [0.0, 0.0, -0.2];
+    var eye = V.addS(c, F.sun, 4);
+    var view = M.lookAt(eye, c, [0, 1, 0]);
+    F.shadowVP = M.mul(M.ortho(-2.0, 2.0, -1.5, 1.5, 0.5, 8), view);
+    F.shadowM = F.shadowVP;
+  })();
+
+  // ---------- quality governor ----------
+  var qual = { scale: 1, shells: 26, acc: 0, n: 0, cool: 0 };
+  if (Q.scale) qual.scale = parseFloat(Q.scale);
+  if (Q.shells) qual.shells = parseInt(Q.shells, 10);
+  A.qual = qual;
+  var dpr = 1, cw = 1, ch = 1;
   function resize() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    cw = w; ch = h;
+    var sw = Math.max(2, Math.round(w * qual.scale)), sh = Math.max(2, Math.round(h * qual.scale));
+    if (!sceneT || sceneT.w !== sw || sceneT.h !== sh) {
+      G.freeTarget(sceneT); sceneT = G.target(sw, sh, true, { clamp: true });
+    }
   }
   window.addEventListener('resize', resize);
   resize();
 
-  var bind = OM.bindMatrices();
-  var st = { fluff: 1, wet: 0, submerged: 0, curl: [0, 0], shake: [0, 0, 0, 0], grav: [0, -0.12, 0], flowW: [0, 0, 0], lidU: 0.84, lidL: -0.78, look: [1, 0, 0], fan: 0 };
-  A.dbg = { st: st, yaw: parseFloat(Q.yaw || '0.6'), pitch: parseFloat(Q.pitch || '0.15'), dist: parseFloat(Q.dist || '1.1'), at: (Q.at || '0.1,-0.02,0').split(',').map(parseFloat), shells: parseInt(Q.shells || '28', 10), jaw: parseFloat(Q.jaw || '0') };
-  if (Q.wet) st.wet = parseFloat(Q.wet);
-  if (Q.fluff) st.fluff = parseFloat(Q.fluff);
-  if (Q.curl) st.curl = [parseFloat(Q.curl), parseFloat(Q.curl)];
+  // ---------- camera: a visitor standing at the glass, turning and zooming ----------
+  var cam = { look: [-0.1, 0.16, 0.1], fov: 0.38, lookT: [-0.1, 0.16, 0.1], fovT: 0.38, lv: [0, 0, 0], fv: 0 };
+  A.cam = cam;
+  cam.frame = function (center, viewH, snap) {
+    cam.lookT = V.copy(center);
+    var d = V.dist(W.EYE, center);
+    cam.fovT = 2 * Math.atan(viewH / 2 / d);
+    if (snap) { cam.look = V.copy(cam.lookT); cam.fov = cam.fovT; cam.lv = [0, 0, 0]; cam.fv = 0; }
+  };
+  function camUpdate(dt) {
+    var w = 2.4;
+    for (var i = 0; i < 3; i++) {
+      var st = { x: cam.look[i], v: cam.lv[i] };
+      A.spring(st, cam.lookT[i], w, dt); cam.look[i] = st.x; cam.lv[i] = st.v;
+    }
+    var sf = { x: cam.fov, v: cam.fv };
+    A.spring(sf, cam.fovT, 2.2, dt); cam.fov = sf.x; cam.fv = sf.v;
+  }
+  function camMatrices(tw, th) {
+    var eye = W.EYE;
+    // breathing hand-held drift keeps the frame alive
+    var t = F.time;
+    var look = [cam.look[0] + A.noise1(t * 0.21) * 0.006, cam.look[1] + A.noise1(t * 0.17 + 5) * 0.005, cam.look[2]];
+    if (Q.cam) { var c = Q.cam.split(',').map(parseFloat); look = [c[0], c[1], c[2]]; cam.fov = c[3] * Math.PI / 180; }
+    var view = M.lookAt(eye, look, [0, 1, 0]);
+    var proj = M.persp(cam.fov, tw / th, 0.3, 14);
+    F.view = view; F.proj = proj;
+    F.vp = M.mul(proj, view);
+    F.cam = eye;
+    F.w = tw; F.h = th;
+    var dist = V.dist(eye, look);
+    F.pxPerM = th / (2 * dist * Math.tan(cam.fov / 2));
+    F.pxK = th / (2 * Math.tan(cam.fov / 2));
+    F.pxPerGlass = th / (2 * (eye[2] - W.GLASS_Z) * Math.tan(cam.fov / 2));
+    F.fwd = V.norm(V.sub(look, eye));
+    F.rightV = V.norm(V.cross(F.fwd, [0, 1, 0]));
+    F.upV = V.cross(F.rightV, F.fwd);
+    F.tanF = Math.tan(cam.fov / 2);
+  }
+  // screen (css px) → world ray
+  A.screenRay = function (sx, sy) {
+    var nx = (sx / canvas.clientWidth) * 2 - 1, ny = 1 - (sy / canvas.clientHeight) * 2;
+    var asp = canvas.clientWidth / canvas.clientHeight;
+    var d = V.add(V.add(F.fwd, V.scale(F.rightV, nx * F.tanF * asp)), V.scale(F.upV, ny * F.tanF));
+    return { o: V.copy(W.EYE), d: V.norm(d) };
+  };
+  A.project = function (p) { var c = M.proj(F.vp, p); return [(c[0] * 0.5 + 0.5) * canvas.clientWidth, (0.5 - c[1] * 0.5) * canvas.clientHeight, c[3]]; };
 
+  // ---------- game ----------
+  var otter = new A.Otter();
+  A.otter = otter;
+  var game = A.Game ? new A.Game(otter, cam, canvas) : null;
+  A.game = game;
+  if (Q.upr) { otter.uprT = parseFloat(Q.upr); otter.setHands(Q.hands || 'hang'); }
+  if (Q.oyaw) otter.yaw = parseFloat(Q.oyaw);
+  if (Q.wet) otter.wet = parseFloat(Q.wet);
+  if (Q.fluff) otter.fluff = parseFloat(Q.fluff);
+  var simT = 0;
+  function step(dt) {
+    simT += dt;
+    if (game) game.update(dt, simT);
+    otter.update(dt);
+    if (Q.wet) otter.wet = parseFloat(Q.wet);
+    if (Q.fluff) otter.fluff = parseFloat(Q.fluff);
+    FX.update(dt, simT);
+    camUpdate(dt);
+  }
+  var ff = parseFloat(Q.ff || '0');
+  for (var k = 0; k < ff * 60; k++) step(1 / 60);
+  cam.look = V.copy(cam.lookT); cam.fov = cam.fovT;
+
+  function drawOpaque(st, shells) {
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.disable(gl.BLEND);
+    S.draw(F);
+    if (game) game.drawProps(F, false);
+    OD.draw(F, st, shells, false);
+  }
+
+  var last = 0, lastReal = 0;
   function frame(tms) {
     resize();
-    var t = tms / 1000; F.time = t;
-    var d = A.dbg;
-    var w = canvas.width, h = canvas.height;
-    var fov = 0.35;
-    var eye = [d.at[0] + Math.sin(d.yaw) * Math.cos(d.pitch) * d.dist, d.at[1] + Math.sin(d.pitch) * d.dist, d.at[2] + Math.cos(d.yaw) * Math.cos(d.pitch) * d.dist];
-    var view = M.lookAt(eye, d.at, [0, 1, 0]);
-    F.vp = M.mul(M.persp(fov, w / h, 0.05, 20), view);
-    F.cam = eye;
-    F.pxPerM = h / (2 * d.dist * Math.tan(fov / 2));
-    // pose: bind with jaw closed
-    var world = bind.map(function (m) { return m; });
-    var jh = OM.JAW_H;
-    world[OM.B.JAW] = M.mul(M.trans(jh[0], jh[1], jh[2]), M.rotZ(OM.JAW_OPEN0 - d.jaw));
-    OD.setPose(world);
-    G.bindTarget(null, w, h);
-    gl.clearColor(0.45, 0.47, 0.46, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    gl.disable(gl.BLEND);
-    OD.draw(F, st, d.shells, false);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    var t = tms / 1000;
+    var real = Math.max(0.001, t - last); last = t;
+    var dt = Math.min(0.034, real);
+    if (!Q.freeze) step(dt);
+    F.time = simT;
+    var st = otter.drawState();
+    OD.setPose(otter.world);
+
+    // 1. shadow map
+    G.bindTarget(shadowT);
+    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
+    var Fs = { vp: F.shadowVP };
+    OD.draw(Fs, st, 0, true);
+    S.drawDepth(Fs);
+    if (game) game.drawProps(Fs, true);
+
+    // 2. scene
+    G.bindTarget(sceneT);
+    camMatrices(sceneT.w, sceneT.h);
+    gl.clearColor(0.03, 0.035, 0.035, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    drawOpaque(st, qual.shells);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    FX.drawParticles(F, 0);
+    FX.drawWater(F, reflT);
     OD.drawWhiskers(F, st);
+    FX.drawParticles(F, 1);
     gl.depthMask(true);
+    if (game) game.drawOverlay(F);
+
+    // 3. beads on the acrylic + composite
+    var hasDrops = FX.renderDrops(F);
+    FX.post(sceneT, hasDrops, cw, ch, simT);
+
+    // governor (skip under software GL / debug)
+    if (!Q.scale && !Q.freeze) {
+      qual.acc += real; qual.n++;
+      if (qual.n >= 40) {
+        var avg = qual.acc / qual.n; qual.acc = 0; qual.n = 0;
+        if (qual.cool > 0) qual.cool--;
+        else if (avg > 0.024) {
+          if (qual.scale > 0.62) { qual.scale = Math.max(0.6, qual.scale - 0.1); qual.cool = 2; }
+          else if (qual.shells > 14) { qual.shells -= 3; qual.cool = 2; }
+        } else if (avg < 0.0175 && !qual.locked) {
+          if (qual.shells < 26) { qual.shells += 2; qual.cool = 3; }
+          else if (qual.scale < 1) { qual.scale = Math.min(1, qual.scale + 0.05); qual.cool = 4; }
+        }
+      }
+    }
     A.frames = (A.frames || 0) + 1;
     requestAnimationFrame(frame);
   }
