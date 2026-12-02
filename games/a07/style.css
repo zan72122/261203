@@ -1,0 +1,57 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1c2422;
+  touch-action: none;
+  position: fixed;
+  inset: 0;
+  overscroll-behavior: none;
+}
+
+#stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* waiting ripple while the otter is being built (no words) */
+#wait {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+#wait.gone { opacity: 0; }
+#wait i {
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 3px solid rgba(190, 225, 225, 0.55);
+  opacity: 0;
+  animation: a07ring 1.8s linear infinite;
+}
+#wait i:nth-child(2) { animation-delay: 0.6s; }
+#wait i:nth-child(3) { animation-delay: 1.2s; }
+@keyframes a07ring {
+  0% { transform: scale(0.1); opacity: 0.9; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
