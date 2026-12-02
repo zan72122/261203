@@ -7,8 +7,8 @@
   // 配置（ワールド座標）
   var L = H.LAYOUT = {
     bowl: [-8.5, 0, 4.0], bowlR: 3.3,
-    sand: [11.0, 0, 5.5], sandR: 5.0,
-    wheel: [-11.5, 0, -13.5], wheelR: 8.0, wheelW: 6.4, wheelYaw: 0.42,
+    sand: [12.0, 0, 5.0], sandR: 6.4,
+    wheel: [-12.0, 0, -14.5], wheelR: 9.6, wheelW: 6.6, wheelYaw: 0.42,
     house: [15.0, 0, -16.0], houseYaw: -0.5,
     hoard: [5.0, 0, -4.5]
   };
@@ -94,8 +94,9 @@
     // 餌皿
     this.bowl = mesh(latheUv([[0, 0], [2.3, 0], [2.9, 0.15], [3.25, 0.8], [3.4, 1.45], [3.34, 1.6], [3.16, 1.5], [2.9, 0.8], [2.3, 0.48], [0, 0.42]], 40));
     // 砂浴び皿（陶器）と砂
-    this.dish = mesh(latheUv([[0, 0], [4.0, 0], [4.9, 0.3], [5.3, 1.3], [5.4, 2.0], [5.3, 2.15], [5.05, 2.0], [4.9, 1.3], [0, 1.2]], 44));
-    var sp = []; for (var i = 0; i <= 10; i++) { var r = i / 10 * 4.98; sp.push([r, 1.32 + 0.1 * Math.sin(r * 2.1) * (1 - i / 10)]); }
+    var DS = L.sandR / 5.0;
+    this.dish = mesh(latheUv([[0, 0], [4.0 * DS, 0], [4.9 * DS, 0.3], [5.3 * DS, 1.3], [5.4 * DS, 2.0], [5.3 * DS, 2.15], [5.05 * DS, 2.0], [4.9 * DS, 1.3], [0, 1.2]], 48));
+    var sp = []; for (var i = 0; i <= 10; i++) { var r = i / 10 * 4.98 * DS; sp.push([r, 1.32 + 0.1 * Math.sin(r * 2.1) * (1 - i / 10)]); }
     this.sand = mesh(latheUv(sp, 36));
     // 回し車：回る部分（走る輪 + 奥の円板）は Y 軸が回転軸
     var R = L.wheelR, W = L.wheelW;
@@ -168,13 +169,13 @@
     var qy = Q.axis(0, 1, 0, L.wheelYaw);
     var hubBack = V.add(wc, Q.rot(qAxis, [0, -L.wheelW * 0.5 - 0.9, 0]));
     for (var s = -1; s <= 1; s += 2) {
-      var foot = V.add([L.wheel[0], L.wheel[1] - 0.3, L.wheel[2]], Q.rot(qy, [s * 5.2, 0, -L.wheelW * 0.5 - 0.9]));
+      var foot = V.add([L.wheel[0], L.wheel[1] - 0.3, L.wheel[2]], Q.rot(qy, [s * 6.2, 0, -L.wheelW * 0.5 - 0.9]));
       var d = V.sub(hubBack, foot), len = V.len(d);
       var q = Q.fromTo([0, 1, 0], V.norm(d));
       draw(this.leg, M.trs(this.m, foot, q, [1, len, 1]));
     }
     var basePos = V.add([L.wheel[0], L.wheel[1] - 0.3, L.wheel[2]], Q.rot(qy, [0, 0, -L.wheelW * 0.5 - 0.9]));
-    draw(this.unitBox, M.trs(this.m, basePos, qy, [12.5, 0.7, 1.6]));
+    draw(this.unitBox, M.trs(this.m, basePos, qy, [14.5, 0.7, 1.6]));
     // 家
     var qh = Q.axis(0, 1, 0, L.houseYaw);
     var hp = [L.house[0], L.house[1] - 0.3, L.house[2]];

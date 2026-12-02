@@ -442,7 +442,7 @@
         whisk.push({ root: root, dir: dir, len: 2.3 + colI * 0.8 + rng.next() * 0.9 - Math.abs(row - 1.5) * 0.3, side: sd, r: rng.next() });
       }
       // まゆ毛にあたる長い毛
-      for (q = 0; q < 2; q++) {
+      for (q = 0; q < 0; q++) {
         var e = sd > 0 ? F.eyeL : F.eyeR;
         var root2 = castOut([e[0] * 0.6, e[1] + 0.3, e[2] - 0.2], V.norm([sd * 0.5, 0.8, 0.25 - q * 0.3]));
         whisk.push({ root: root2, dir: V.norm([sd * 0.7, 0.75, 0.1 - q * 0.3]), len: 1.3 + rng.next() * 0.4, side: sd, r: rng.next() });

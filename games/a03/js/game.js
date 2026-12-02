@@ -5,7 +5,7 @@
   var TAU = 6.283185307;
 
   // ---------- ポーズの型 ----------
-  var HAND_MOUTH_L = [0.5, 2.0, 7.85], HAND_MOUTH_R = [-0.5, 2.0, 7.85];
+  var HAND_MOUTH_L = [0.6, 1.7, 8.5], HAND_MOUTH_R = [-0.6, 1.7, 8.5];
   var HAND_CHEST_L = [0.75, 1.5, 4.9], HAND_CHEST_R = [-0.75, 1.5, 4.9];
   function preset(name) {
     var p = H.defaultPose();
@@ -139,7 +139,7 @@
       } else if (s.state === 'mouth') {
         // 口と手ではさんでいる
         s.grab = Math.min(1, (s.grab || 0) + dt * 9);
-        var mw = ham.restToWorld(B.head, [0, 2.15 + 0.1 * Math.sin(g.t * 23), 8.15 - s.inT * 0.9]);
+        var mw = ham.restToWorld(B.head, [0, 1.95 + 0.08 * Math.sin(g.t * 23), 8.85 - s.inT * 1.0]);
         s.p = V.lerp(s.p0, mw, H.ease(s.grab));
         var hq = ham.bw[B.head].q;
         s.q = Q.mul(hq, Q.mul(Q.axis(1, 0, 0, -1.2), Q.axis(0, 0, 1, g.t * 9 * (s.inT > 0 ? 1 : 0.2))));
@@ -362,8 +362,9 @@
       e += this.dt;
       var ph = e * 13, a = Math.sin(ph), c = Math.cos(ph);
       // 耳のうしろ → 目 → 鼻先 へなでおろす
-      this.tp.handL.h = [0.75 + 0.35 * c, 3.2 + 0.9 * a, 7.3 + 0.5 * c]; this.tp.handR.h = [-0.75 - 0.35 * c, 3.2 + 0.9 * a, 7.3 + 0.5 * c];
-      this.tp.headPitch = 1.25 + 0.14 * a; this.tp.lid = 0.25; this.tp.earL = [0.5, 0]; this.tp.earR = [0.5, 0];
+      var u = 0.5 + 0.5 * a, hxp = H.lerp(0.7, 1.75, u), hyp = H.lerp(2.3, 4.3, u), hzp = H.lerp(9.2, 7.4, u) + 0.3 * c;
+      this.tp.handL.h = [hxp, hyp, hzp]; this.tp.handR.h = [-hxp, hyp, hzp];
+      this.tp.headPitch = 1.25 + 0.14 * a; this.tp.lid = 0.12 + 0.3 * (1 - u); this.tp.happy = 0.8; this.tp.earL = [0.5, 0]; this.tp.earR = [0.5, 0];
       yield;
     }
     this.setPose('sitrest', 10);
@@ -438,7 +439,7 @@
       this.wheelVel += (sp - this.wheelVel) * Math.min(1, this.dt * 1.6);
       this.moveSpeed = this.wheelVel * 1.35;
       // 走ると車の前寄りに少しのぼる
-      var climb = this.wheelVel / 17 * 0.24;
+      var climb = this.wheelVel / 17 * 0.2;
       this.wheelClimb = climb;
       if (H.audio) H.audio.wheel(this.wheelVel / 17);
       if (this.wantBreak() && e > 1.0 && e < sec - 1.2) e = sec - 1.2;
@@ -459,14 +460,15 @@
   // 砂浴び
   Game.prototype.sandBath = function* () {
     var g = this, ham = this.ham;
-    var from = [L.sand[0] - 5.5, L.sand[2] - 6.5];
+    var from = [L.sand[0] - 7.0, L.sand[2] - 7.0];
     var ok = yield* this.walkTo(from[0], from[1], 1.2, 15, function () { return g.wantBreak(); });
     if (!ok) return;
     yield* this.turnTo(Math.atan2(L.sand[0] - ham.pos[0], L.sand[2] - ham.pos[2]), 7);
     this.noCollide = true; this.camMode = 'sand'; this.look = null;
     var p0 = ham.pos.slice(), e = 0, baseY = 1.15;
     this.squashV = -3;
-    while (e < 0.4) { e += this.dt; var k = H.ease(e / 0.4); ham.pos[0] = H.lerp(p0[0], L.sand[0] - 0.6, k); ham.pos[2] = H.lerp(p0[2], L.sand[2] - 1.2, k); this.extraY = baseY * k + Math.sin(k * Math.PI) * 1.5; this.moveSpeed = 7; yield; }
+    var fwd = [Math.sin(ham.yaw), Math.cos(ham.yaw)];
+    while (e < 0.4) { e += this.dt; var k = H.ease(e / 0.4); ham.pos[0] = H.lerp(p0[0], L.sand[0] - fwd[0] * 0.8, k); ham.pos[2] = H.lerp(p0[2], L.sand[2] - fwd[1] * 0.8, k); this.extraY = baseY * k + Math.sin(k * Math.PI) * 1.5; this.moveSpeed = 7; yield; }
     this.moveSpeed = 0; this.setPose('flat', 10); this.tp.earL = [0.2, 0]; this.tp.earR = [0.2, 0];
     yield* this.wait(0.35);
     // ごろんごろん（背中を砂にこすりつける）
@@ -478,11 +480,16 @@
         if (u > 0.82) roll = dir * H.lerp(Math.PI, 0, H.ease((u - 0.82) / 0.18));
         this.tp.bodyRoll = roll; this.bp.bodyRoll = roll;
         this.tp.lid = 0.3; this.tp.rootY = -0.2 + Math.abs(Math.sin(roll)) * 0.5;
+        // あおむけのとき手足をばたばた
+        var up = H.smooth(1.2, 2.6, Math.abs(roll)), fl = Math.sin(e * 26) * 0.5 * up;
+        this.tp.handL.g = [1.5, 0.45 - up * 1.3, 4.6 + fl]; this.tp.handR.g = [-1.5, 0.45 - up * 1.3, 4.6 - fl];
+        this.tp.footL = [1.9, 0.45 - up * 1.2, -1.9 - fl]; this.tp.footR = [-1.9, 0.45 - up * 1.2, -1.9 + fl];
+        this.tp.happy = up;
         if (this.rng.next() < this.dt * 30) this.sandBurst(3, 0.5 + Math.abs(Math.sin(e * 22)) * 0.6);
         if (H.audio && Math.floor(e * 7) !== Math.floor((e - this.dt) * 7)) H.audio.sand();
         yield;
       }
-      this.tp.bodyRoll = 0; this.bp.bodyRoll = 0;
+      this.tp.bodyRoll = 0; this.bp.bodyRoll = 0; this.setPose('flat', 12);
       yield* this.wait(0.2);
     }
     // ぶるぶる
@@ -521,7 +528,7 @@
       for (var k in this.pointers) if (this.pointers[k].seed && this.pointers[k].seed.state === 'held') held = true;
       var seed = this.nearestSeed();
       if (total >= CAP_MAX) { yield* this.hoard(); continue; }
-      if (seed) { this.request = null; yield* this.fetchSeed(seed); continue; }
+      if (seed) { yield* this.fetchSeed(seed); continue; }
       if (held) { yield* this.beg(); continue; }
       if (total >= CAP_GO || (total > 0 && this.t - this.lastSeedT > 1.6)) { yield* this.hoard(); continue; }
       if (this.request) {
@@ -596,7 +603,13 @@
     // 曲がるとき体をしならせる
     this.bend = H.damp(this.bend || 0, H.clamp(this.turnRate * 0.07, -0.4, 0.4), 10, dt);
     P.bellyYaw += this.bend * 0.6; P.chestYaw += this.bend * 0.7; P.headYaw += this.bend * 0.8;
-    if (this.inWheel) { P.rootPitch -= (this.wheelClimb || 0) * 0.9; P.rootY += (this.wheelClimb || 0) * 1.6; P.rootZ += (this.wheelClimb || 0) * 4.0; }
+    // 回し車の中：輪のカーブに沿って体を弓なりにし、走るほど前寄りへのぼる
+    this.wheelIn = H.damp(this.wheelIn || 0, this.inWheel ? 1 : 0, 8, dt);
+    if (this.wheelIn > 0.01) {
+      var wi = this.wheelIn, phi = (this.wheelClimb || 0), WR = L.wheelR - 0.3;
+      P.rootPitch += (0.2 - phi) * wi; P.bellyPitch += -0.2 * wi; P.chestPitch += -0.2 * wi; P.headPitch += -0.12 * wi;
+      P.rootY += (WR * (1 - Math.cos(phi)) + 0.55) * wi; P.rootZ += (WR * Math.sin(phi) - 1.2) * wi;
+    }
     // 呼吸（小さく速い）
     this.breath += dt * TAU * this.breathHz;
     var br = Math.sin(this.breath), br2 = Math.sin(this.breath - 0.7);
@@ -612,10 +625,10 @@
       P.rootY = H.lerp(P.rootY, P.rootY - 0.45, pa);
       for (var i = 0; i < 3; i++) { P.pelvisS[i] = H.lerp(P.pelvisS[i], P.pelvisS[i] * [1.1, 0.85, 1.03][i], pa); P.bellyS[i] = H.lerp(P.bellyS[i], P.bellyS[i] * [1.14, 0.82, 1.04][i], pa); P.chestS[i] = H.lerp(P.chestS[i], P.chestS[i] * [1.1, 0.86, 1.0][i], pa); }
       P.earL[0] = H.lerp(P.earL[0], 0.8, pa); P.earR[0] = H.lerp(P.earR[0], 0.8, pa);
-      P.happy = Math.max(P.happy, pa); P.lid = H.lerp(P.lid, 0.22, pa);
+      P.happy = Math.max(P.happy, pa);
       P.headPitch += 0.1 * pa * Math.sin(t * 3);
     }
-    if (this.happyT > 0) { this.happyT -= dt; P.happy = Math.max(P.happy, H.clamp(this.happyT * 3, 0, 1)); P.lid = Math.min(P.lid, 1 - 0.6 * H.clamp(this.happyT * 3, 0, 1)); }
+    if (this.happyT > 0) { this.happyT -= dt; P.happy = Math.max(P.happy, H.clamp(this.happyT * 3, 0, 1)); }
     // 視線：頭を目標へ向ける（首をかしげすぎないよう、ワールドの上を保つ）
     P.headRoll += Math.sin(t * 0.9) * 0.03;
     var qBase = Q.euler(P.headPitch, P.headYaw, P.headRoll), qT = qBase;
@@ -698,7 +711,8 @@
     } else if (mode === 'sand') {
       at = [L.sand[0] - 0.5, L.sand[1] + 3.2, L.sand[2] - 0.5]; eye = [L.sand[0] - 4, L.sand[1] + 11.5, L.sand[2] + 25 * wide];
     } else {
-      at = [hx * 0.72, 3.6, hz * 0.62 - 1.0]; eye = [hx * 0.5, 11.5, hz * 0.45 + 35.5 * wide];
+      var hh = ham.headWorld()[1] - hp[1];                       // 立ち上がったら少し見上げる
+      at = [hx * 0.72, 3.4 + Math.max(0, hh - 4.5) * 0.45, hz * 0.62 - 1.0]; eye = [hx * 0.5, 11.5, hz * 0.45 + 35.5 * wide];
     }
     var k = snap ? 1 : 1 - Math.exp(-dt * (mode === 'wide' ? 1.5 : 2.1));
     for (var i = 0; i < 3; i++) { this.camEye[i] += (eye[i] - this.camEye[i]) * k; this.camAt[i] += (at[i] - this.camAt[i]) * k; }
@@ -716,7 +730,7 @@
       if (disc < 0) return -1; return -b - Math.sqrt(disc);
     }
     // ハムスター
-    var cands = [[ham.bw[B.head].p, 3.0 + (this.cheekVis[0] + this.cheekVis[1]) * 1.2], [ham.bw[B.belly].p, 3.9], [ham.bw[B.pelvis].p, 3.7]];
+    var cands = [[ham.headWorld(), 3.1 + (this.cheekVis[0] + this.cheekVis[1]) * 1.2], [ham.bw[B.belly].p, 3.9], [ham.bw[B.pelvis].p, 3.7]];
     var tHam = 1e9;
     for (var i = 0; i < cands.length; i++) { var th = sph(cands[i][0], cands[i][1]); if (th > 0 && th < tHam) tHam = th; }
     if (tHam < 1e9) return { kind: 'ham', p: V.add(ray.o, V.mul(ray.d, tHam + 0.6)) };
@@ -735,12 +749,19 @@
     gp[1] = H.floorH(gp[0], gp[2]);
     return { kind: 'floor', p: gp, ray: ray };
   };
-  Game.prototype.seedTargetFor = function (hit) {
+  Game.prototype.seedTargetFor = function (hit, ray) {
     // つまんだ種は床の少し上。ハムスターの近くでは口の高さへ寄せる
     var ham = this.ham, p = hit.p, mw = ham.mouthWorld();
     var d = Math.sqrt((p[0] - mw[0]) * (p[0] - mw[0]) + (p[2] - mw[2]) * (p[2] - mw[2]));
     var y = H.lerp(Math.max(mw[1], 5.0), p[1] + 3.6, H.smooth(2.5, 9, d));
-    return [p[0], y, p[2]];
+    var tgt = [p[0], y, p[2]];
+    // 画面上で顔に重ねたら、そのまま口もとへ届く（奥の床へ行ってしまわない）
+    if (ray) {
+      var tc = V.dot(V.sub(mw, ray.o), ray.d), pc = V.add(ray.o, V.mul(ray.d, tc)), dd = V.dist(pc, mw);
+      var k = H.smooth(6.5, 3.0, dd);
+      if (k > 0) { pc[1] = Math.max(pc[1], H.floorH(pc[0], pc[2]) + 1.0); tgt = V.lerp(tgt, pc, k); }
+    }
+    return tgt;
   };
   Game.prototype.bindInput = function () {
     var g = this, c = this.ham.gl.canvas;
@@ -764,7 +785,7 @@
         // 床：種をつまんで置く（ドラッグで運べる）
         var grounds = g.groundSeeds();
         if (grounds.length > 36) g.removeSeed(grounds[0]);
-        var tgt = g.seedTargetFor(hit);
+        var tgt = g.seedTargetFor(hit, hit.ray);
         var s2 = g.newSeed([tgt[0], tgt[1] + 2.5, tgt[2]], 'held'); s2.target = tgt; s2.pointer = e.pointerId; ptr.seed = s2;
       }
       try { c.setPointerCapture(e.pointerId); } catch (err) { }
@@ -780,7 +801,7 @@
         var ray = H.screenRay(xy[0], xy[1]), tg = (0.45 - ray.o[1]) / ray.d[1];
         if (ray.d[1] > -0.01 || tg < 0 || tg > 140) tg = 70;
         var gp = V.add(ray.o, V.mul(ray.d, tg)); gp[0] = H.clamp(gp[0], -23, 23); gp[2] = H.clamp(gp[2], -17, 14); gp[1] = H.floorH(gp[0], gp[2]);
-        ptr.seed.target = g.seedTargetFor({ p: gp });
+        ptr.seed.target = g.seedTargetFor({ p: gp }, ray);
       }
     }
     function up(e) {
@@ -791,6 +812,8 @@
     }
     c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move);
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    // iOS は指を離した瞬間でないと音が解錠されないことがある
+    ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { if (H.audio) H.audio.unlock(); }, true); });
     ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
   };
   // 文字のない案内：しばらく触られないと、指のしるしが床をトントンする

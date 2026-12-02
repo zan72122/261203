@@ -150,7 +150,7 @@
     var hw = ham.headWorld(), fd = V.dot(V.sub(hw, cam.eye), V.norm(V.sub(cam.at, cam.eye)));
     env.focus[0] = fd; env.focus[1] = 1.6 / fd;
     env.focus[3] = time;
-    render();
+    if (!qs.norender) render();
   }
   function render() {
     // 1) 影
@@ -158,7 +158,8 @@
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.colorMask(false, false, false, false);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2.0);
-    scene.drawShadow(shEnv); ham.drawShadow(shEnv);
+    if (qs.chipsh) scene.drawShadow(shEnv);   // 床材は影を落とさない（受けるだけ）。見た目の差が小さく、頂点数を大きく節約できる
+    ham.drawShadow(shEnv);
     if (game) game.drawShadow(shEnv);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
     // 2) 本描画
@@ -182,7 +183,11 @@
     gl.uniform4f(postProg.u.uPost, view.h * 0.02, 0.5, 0, time * 60 % 100);
     gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
   }
-  H.renderOnce = function () { updateCamera(); render(); };
+  H.renderOnce = function () {
+    updateCamera();
+    var hw = ham.headWorld(), fd = V.dot(V.sub(hw, cam.eye), V.norm(V.sub(cam.at, cam.eye)));
+    env.focus[0] = fd; env.focus[1] = 1.6 / fd; env.focus[3] = time; render();
+  };
   // 検証用：ゲーム内時間を進める
   H.advance = function (sec) { var st = 1 / 60, n = Math.round(sec * 60); for (var i = 0; i < n; i++) { time += st; game.update(st, time); } return time; };
   H.quality = quality;

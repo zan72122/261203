@@ -132,7 +132,7 @@
   var EYE_FS = H.GLSL_COMMON + [
     'varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec2 vUv;',
     'uniform vec4 uLid;',   // x:開き(0閉〜1開) y:うれしい目 z:左右
-    'uniform vec3 uLidCol; uniform vec3 uWinDir;',
+    'uniform vec3 uLidCol; uniform vec3 uWinDir; uniform vec3 uEyeH;',
     'vec3 env(vec3 r){',
     '  vec3 c=mix(uGndCol*0.55,uSkyCol*0.35,smoothstep(-0.25,0.35,r.y));',
     '  vec3 wz=uWinDir; vec3 wx=normalize(cross(vec3(0.0,1.0,0.0),wz)); vec3 wy=cross(wz,wx);',
@@ -144,8 +144,10 @@
     '  return c; }',
     'void main(){',
     '  vec3 N=normalize(vN); vec3 Vv=normalize(uCam-vW);',
-    '  float y=vL.y; float open=uLid.x;',
-    '  float top=mix(-0.12,1.02,open)-uLid.y*0.25; float bot=mix(-0.2,-1.02,open)+uLid.y*0.5;',
+    '  float y=vL.y; float open=uLid.x; float hx=dot(vL,uEyeH);',
+    // うれしいときは下まぶたが弓なりに上がる（∩ の形）
+    '  float hTop=0.5*(1.0-hx*hx)-0.2; float hBot=hTop-0.25;',
+    '  float top=mix(mix(-0.1,1.02,open),hTop,uLid.y); float bot=mix(mix(-0.2,-1.02,open),hBot,uLid.y);',
     '  float e=min(top-y,y-bot);',  // >0 なら眼球が見える
     '  vec3 c;',
     '  if(e>0.0){',
@@ -156,7 +158,10 @@
     '    c*=smoothstep(0.0,0.1,e)*0.75+0.25;',  // まぶたの影
     '  } else {',
     '    float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
-    '    c=uLidCol*(hemi(N)*0.8+uSunCol*nl*0.8)*mix(0.35,1.0,smoothstep(0.0,-0.16,e));',
+    // まぶた：まわりの毛になじむ細かい毛すじ。合わせ目は暗い線
+    '    float st=sin(hx*46.0+sin(y*9.0)*2.0)*0.5+0.5; float st2=sin(hx*113.0+y*17.0)*0.5+0.5;',
+    '    vec3 lc=uLidCol*(0.62+0.3*st+0.18*st2);',
+    '    c=lc*(hemi(N)*0.8+uSunCol*nl*0.75)*mix(0.12,1.0,smoothstep(0.0,-0.13,e));',
     '  }',
     '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
     '}'
@@ -322,14 +327,15 @@
 
     // 手：地面と口もとを混ぜる
     var headB = bw[B.head], chestB = bw[B.chest], pelB = bw[B.pelvis];
-    function modelPt(p) { var r = Q.rot(mq, p); return [mp[0] + r[0], mp[1] + r[1], mp[2] + r[2]]; }
+    var qRoll = Q.axis(0, 0, 1, P.bodyRoll), qYaw = Q.axis(0, 1, 0, this.yaw);
+    function modelPt(p) { var a = Q.rot(qRoll, [p[0], p[1] - 3.0, p[2]]); a[1] += 3.0; var r = Q.rot(qYaw, a); return [mp[0] + r[0], mp[1] + r[1], mp[2] + r[2]]; }
     function headPt(p) { var r = Q.rot(headB.q, V.sub(p, PIV[B.head])); return V.add(headB.p, r); }
     function hand(bi, armI, hp, sgn) {
       var g = modelPt(hp.g), h = headPt(hp.h), u = hp.up;
       if (hp.hc) { var hcp = V.add(chestB.p, Q.rot(chestB.q, V.sub(hp.h, PIV[B.chest]))); h = V.lerp(h, hcp, hp.hc); }
       var p = V.lerp(g, h, u);
       // 口もとでは手のひらを内に向け、指を上へ
-      var qUp = Q.mul(headB.q, Q.mul(Q.axis(1, 0, 0, -1.25 + hp.spin), Q.axis(0, 0, 1, sgn * 1.2)));
+      var qUp = Q.mul(headB.q, Q.mul(Q.axis(1, 0, 0, -1.25 + hp.spin), Q.axis(0, 0, 1, -sgn * 1.2)));
       var qg = mq;
       var q = [qg[0] + (qUp[0] - qg[0]) * u, qg[1] + (qUp[1] - qg[1]) * u, qg[2] + (qUp[2] - qg[2]) * u, qg[3] + (qUp[3] - qg[3]) * u];
       if (V.dot(qg, qUp) + qg[3] * qUp[3] < 0) q = [qg[0] - (qUp[0] + qg[0]) * u, qg[1] - (qUp[1] + qg[1]) * u, qg[2] - (qUp[2] + qg[2]) * u, qg[3] - (qUp[3] + qg[3]) * u];
@@ -411,7 +417,7 @@
     if (!depthOnly) {
       // 目
       prog = this.eyeProg; setCommon(gl, prog, env);
-      gl.uniform3fv(prog.u.uLidCol, [0.42, 0.2, 0.08]);
+      gl.uniform3fv(prog.u.uLidCol, [0.5, 0.22, 0.075]);
       gl.uniform3fv(prog.u.uWinDir, env.winDir);
       gl.bindVertexArray(this.sphere.vao);
       [1, -1].forEach(function (s) {
@@ -422,6 +428,8 @@
         var m = M.trs(self.tmpM2, o, b.q, [R, R, R]);
         gl.uniformMatrix4fv(prog.u.uModel, false, m);
         gl.uniform4f(prog.u.uLid, P.lid, P.happy, s, 0);
+        var eo = V.norm(V.sub(c, [0, 3.7, 5.3])), eh = V.norm(V.cross([0, 1, 0], eo));
+        gl.uniform3fv(prog.u.uEyeH, eh);
         gl.drawElements(gl.TRIANGLES, self.sphere.n, gl.UNSIGNED_SHORT, 0);
       });
     }
@@ -447,7 +455,7 @@
     var paws = [[B.handL, this.pawF, 1], [B.handR, this.pawF, -1], [B.footL, this.pawH, 1], [B.footR, this.pawH, -1]];
     for (var i = 0; i < 4; i++) {
       var pb = this.bw[paws[i][0]];
-      var pm = M.trs(this.tmpM2, pb.p, pb.q, [paws[i][2], 1, 1]);
+      var pm = M.trs(this.tmpM2, pb.p, pb.q, [paws[i][2] * 1.25, 1.25, 1.25]);
       gl.uniformMatrix4fv(prog.u.uModel, false, pm);
       gl.bindVertexArray(paws[i][1].vao); gl.drawElements(gl.TRIANGLES, paws[i][1].n, gl.UNSIGNED_SHORT, 0);
     }
