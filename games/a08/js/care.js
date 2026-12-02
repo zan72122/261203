@@ -104,7 +104,11 @@
       if (nearLimb && !this.onLimb) {
         it.state = 'limb'; it.t = 0; it.limbX = clamp(it.p[0], -19, 19); it.from = it.p.slice();
         this.onLimb = it;
-      } else { it.state = 'fall'; it.v = [0, 0, 0]; }
+      } else {
+        // let go in mid-air: it drops, drifting just far enough to land on the rail, then hops back to the plate
+        const h = Math.max(0.5, it.p[1] - (W.rail.y + it.kd.rest)), tf = Math.sqrt(2 * h / 620);
+        it.state = 'fall'; it.v = [0, 0, (Math.max(it.p[2], 11.5) - it.p[2]) / tf];
+      }
       glider.reach.p = null;
     }
     if (this.pet) {
@@ -188,7 +192,9 @@
           glider.reach.p = it.p; glider.reachBoth = true;
           const h0 = rig.wp[rig.B.armR + 2], h1 = rig.wp[rig.B.armL + 2];
           const dm = Math.min(V.dist(mouth, it.p), V.dist(h0, it.p) + 0.6, V.dist(h1, it.p) + 0.6);
-          if (dm < 2.6 + it.kd.r * 0.5 || (dist < 6.5 && this.drag.t > 0.25)) this.grab(it);
+          // no aiming needed: hold it anywhere near and it stretches over and takes it by itself
+          this.drag.near = dist < 11.5 ? (this.drag.near || 0) + dt : 0;
+          if (dm < 2.6 + it.kd.r * 0.5 || (dist < 6.5 && this.drag.t > 0.25) || this.drag.near > 0.7) this.grab(it);
         } else glider.reach.p = null;
       } else glider.lookPoint = null;
     }
@@ -276,7 +282,11 @@
         }
       }
     }
-    if (!active && !this.eat) { glider.reach.p = null; }
+    if (!active && !this.eat) {
+      glider.reach.p = null;
+      if (this.wasActive) { glider.sniff = 0; glider.lookPoint = null; glider.wander.next = 0.2; }
+    }
+    this.wasActive = active;
 
     // --- wordless hint: a little hand touches a piece of fruit and carries it up to the glider, over and over
     this.idle = active ? 0 : this.idle + dt;

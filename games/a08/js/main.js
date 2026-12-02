@@ -135,6 +135,7 @@
     if (p[1] < W.rail.y + 1.2 && p[2] > W.rail.z0 - 1.6) p[2] = W.rail.z0 - 1.6;
   };
   glider.farAnchor = scene.trunkAt(farHigh);
+  glider.cling.flip = 1; glider.cling.flipT = 1;     // it starts out already turned to face us
   glider.lookPoint = W.camPos;
   glider.onLand = function (kind) {
     if (kind === 'in') {
@@ -156,7 +157,8 @@
       glider.setMode('far');
       glider.squash.x = 0.2; glider.squash.v = 6;
       glider.lookPoint = null;
-      D.phase = 'farwait'; D.t = 0;
+      glider.cling.flip = 0; glider.cling.flipT = 0;
+      D.phase = 'farwait'; D.t = 0; D.readyT = 0; D.hurry = false; D.climb = 0;
       if (A8.audio) A8.audio.land(0.25);
       if (A8.foods) A8.foods.refill();
     }
@@ -269,17 +271,20 @@
       glider.prepBob = D.t > 0.55 ? Math.sin((D.t - 0.55) * 11) * 0.22 * (1 - smooth(1.2, 1.5, D.t)) : 0;
       if (D.t > 1.55) { glider.prepBob = 0; doOut(); }
     } else if (D.phase === 'farwait') {
-      // hop-climb up the trunk, look back at us, then come home
+      // hop-climb up the trunk; at the top pivot round head-down, find us, bob to judge the distance, leap home
       const climbT = farHigh - farLow;
-      if (D.t > 0.7 && glider.cling.climb < climbT) {
+      if (D.t > 0.7 && D.climb < climbT) {
         const ph = (D.t - 0.7) * 3.2, hop = Math.max(0, Math.sin(ph * Math.PI));
-        glider.cling.climb = Math.min(climbT, glider.cling.climb + hop * 215 * dt);
+        D.climb = Math.min(climbT, D.climb + hop * (D.hurry ? 420 : 250) * dt);
+        glider.farAnchor = scene.trunkAt(farLow + D.climb);      // follows the lean of the trunk
         glider.squash.x = 0.25 * (1 - hop);
+      } else if (D.climb >= climbT) {
+        D.readyT += dt;
+        glider.cling.flipT = 1; glider.lookPoint = W.camPos;
+        const T = D.hurry ? 1.25 : num('farwait', 2.3);
+        glider.prepBob = D.readyT > T - 0.75 ? Math.sin((D.readyT - (T - 0.75)) * 12) * 0.2 : 0;
+        if (D.readyT > T) startIn();
       }
-      if (D.t > 2.2) glider.lookPoint = W.camPos;
-      const T = num('farwait', 5.0);
-      glider.prepBob = D.t > T - 0.9 ? Math.sin((D.t - (T - 0.9)) * 12) * 0.2 : 0;
-      if (D.t > T) startIn();
     }
   }
 
@@ -310,7 +315,7 @@
     ptr.down = true; ptr.id = e.pointerId; ptr.x = ptr.sx = e.clientX; ptr.y = ptr.sy = e.clientY; ptr.moved = 0; ptr.t0 = time; ptr.mode = null;
     if (A8.audio) A8.audio.unlock();
     if (D.phase === 'intro') { D.t = 99; return; }
-    if (D.phase === 'farwait') { D.t = Math.max(D.t, 4.1); return; }
+    if (D.phase === 'farwait') { D.hurry = true; return; }
     if (D.phase !== 'care') return;
     if (A8.care && A8.care.down(e.clientX, e.clientY)) { ptr.mode = 'care'; return; }
     ptr.mode = 'bg';

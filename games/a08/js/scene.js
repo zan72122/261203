@@ -764,11 +764,18 @@ void main(){
   };
 
   // point on the hero trunk's surface facing the balcony, at world height y
+  // a point on the hero trunk's bark at height y, on the side facing the balcony (interpolated along the trunk)
   Scene.prototype.trunkAt = function (y) {
-    let best = this.heroTrunk[0];
-    for (const s of this.heroTrunk) if (Math.abs(s.p[1] - y) < Math.abs(best.p[1] - y)) best = s;
-    const n = V.norm([W.camPos[0] - best.p[0], 0, W.camPos[2] - best.p[2]]);
-    return { p: V.mad(best.p, n, best.r), n, c: best.p, r: best.r };
+    const T = this.heroTrunk;
+    let lo = T[0], hi = T[T.length - 1];
+    for (let i = 0; i + 1 < T.length; i++) {
+      const a = T[i], b = T[i + 1];
+      if ((a.p[1] - y) * (b.p[1] - y) <= 0 && a.p[1] !== b.p[1]) { lo = a; hi = b; break; }
+    }
+    const k = lo === hi || hi.p[1] === lo.p[1] ? 0 : A8.sat((y - lo.p[1]) / (hi.p[1] - lo.p[1]));
+    const c = V.lerp(lo.p, hi.p, k), r = A8.lerp(lo.r, hi.r, k);
+    const n = V.norm([W.camPos[0] - c[0], 0, W.camPos[2] - c[2]]);
+    return { p: V.mad(c, n, r), n, c, r };
   };
   A8.Scene = Scene;
 })();

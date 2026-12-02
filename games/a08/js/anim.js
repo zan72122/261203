@@ -91,7 +91,7 @@
     const c2 = V.add(V.mad(to, dir, -D * 0.24), [0, kind === 'out' ? -28 : -22, 0]);
     // optional way-point the curve must pass through at u = 0.3
     if (via) c1 = V.mul(V.sub(V.sub(V.sub(via, V.mul(from, 0.343)), V.mul(c2, 0.189)), V.mul(to, 0.027)), 1 / 0.441);
-    this.flight = { a: from.slice(), b: c1, c: c2, d: to.slice(), t: 0, dur, kind, dir, D };
+    this.flight = { a: from.slice(), b: c1, c: c2, d: to.slice(), t: 0, dur, kind, dir, D, q0: this.rootQ.slice() };
     this.setMode('glide');
     this.rig.pose.billow = 0;
   };
@@ -300,6 +300,7 @@
     const pitch = lerp(lerp(pathPitch * 0.6 + 0.5 * (1 - open), pathPitch * 0.35 + 0.1, open), f.kind === 'out' ? 1.25 : 0.95, flare);
     const roll = (Math.sin(t * 2.3) * 0.07 + wob(t * 0.9, 7) * 0.08) * this.spread * (1 - flare);
     this.rootQ = Q.euler(yaw + wob(t * 0.7, 11) * 0.05 * this.spread, pitch, roll);
+    if (f.t < 0.3) this.rootQ = Q.nlerp(f.q0, this.rootQ, smooth(0, 0.3, f.t));   // the push-off turns it into the air
     // root is the pelvis; keep the body centre on the path
     const bodyF = Q.rot(this.rootQ, [1, 0, 0]);
     this.rootP = V.mad(p, bodyF, -4.5);
@@ -347,16 +348,19 @@
     }
   };
 
-  // ---- clinging to the far trunk (head up, looking back at us) ----
+  // ---- clinging to the far trunk: head-up after landing and while it hop-climbs; then it pivots round
+  //      head-down, lifts its face toward us and sizes up the leap home ----
   Glider.prototype.poseCling = function (dt) {
-    const P = this.rig.pose, rig = this.rig, t = this.time, a = this.farAnchor;
-    const n = a.n, up = UP, side = V.norm(V.cross(up, n));
+    const P = this.rig.pose, rig = this.rig, t = this.time, a = this.farAnchor, cl = this.cling;
+    const n = a.n, side0 = V.norm(V.cross(UP, n));
+    cl.flip = damp(cl.flip || 0, cl.flipT || 0, 4.2, dt);
+    const fl = smooth(0, 1, cl.flip), R = Q.axis(n, Math.PI * fl);
+    const up = Q.rot(R, UP), side = Q.rot(R, side0);
     const sq = this.squash.x;
-    const surf = V.add(a.p, [0, this.cling.climb, 0]);
-    // body axis points up the trunk, back toward the viewer
-    const q = Q.fromAxes(up, n, V.cross(up, n));
-    this.rootQ = Q.mul(q, Q.euler(0, -0.12 - sq * 0.2, Math.sin(t * 0.8) * 0.03));
-    this.rootP = V.add(V.add(surf, V.mul(n, 2.3 - sq * 0.8)), V.mul(up, -4));
+    const surf = V.add(a.p, [0, cl.climb, 0]);
+    const q = Q.mul(R, Q.fromAxes(UP, n, V.cross(UP, n)));
+    this.rootQ = Q.mul(q, Q.euler(0, lerp(-0.12, 0.2, fl) - sq * 0.2, Math.sin(t * 0.8) * 0.03));
+    this.rootP = V.add(V.add(surf, V.mul(n, 2.3 - sq * 0.8 + 0.5 * fl)), V.mul(up, -4));
     P.rootP = this.rootP; P.rootQ = this.rootQ;
     P.spine[0] = Q.euler(0, 0.1, 0); P.spine[1] = Q.euler(0, 0.12, 0);
     const chestQ = Q.mul(Q.mul(this.rootQ, P.spine[0]), P.spine[1]);
@@ -374,7 +378,7 @@
       this.handT[si] = A.t.slice(); this.footT[si] = L.t.slice();
     }
     const ts = rig.tailShape;
-    ts.droop = 0.9; ts.curl = 0; ts.side = Math.sin(t * 0.9) * 0.3; ts.stiff = 0.2;
+    ts.droop = lerp(0.9, 0.06, fl); ts.curl = 0.1 * fl; ts.side = Math.sin(t * 0.9) * 0.3; ts.stiff = lerp(0.2, 0.5, fl);
     P.billow = 0; P.flutter = 0; P.memFold = 1;
     this.pos = V.add(surf, V.mul(n, 3));
     this.earFoldT = 0;
