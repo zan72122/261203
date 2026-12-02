@@ -39,11 +39,13 @@
     '  r1=uBones[a+1]*bw.x+uBones[b+1]*bw.y+uBones[c+1]*bw.z+uBones[d+1]*bw.w;',
     '  r2=uBones[a+2]*bw.x+uBones[b+2]*bw.y+uBones[c+2]*bw.z+uBones[d+2]*bw.w; }',
     // 頬袋の中身のでこぼこ（種の形が浮く）
-    'float cheekLump(vec3 p,vec4 bi,vec4 bw){',
+    'float cheekF(vec4 bi,vec4 bw){',
     '  float wl=dot(bw,vec4(equal(bi,vec4(5.0)))); float wr=dot(bw,vec4(equal(bi,vec4(6.0))));',
-    '  float f=wl*uCheek.x+wr*uCheek.y;',
+    '  return wl*uCheek.x+wr*uCheek.y; }',
+    'float cheekLump(vec3 p,vec4 bi,vec4 bw){',
+    '  float f=cheekF(bi,bw);',
     '  float l=sin(p.x*4.3+p.y*2.9+1.0)*sin(p.y*4.1+p.z*4.9)*sin(p.z*3.7+p.x*2.3+2.0);',
-    '  return f*(0.1+l*0.26); }',
+    '  return f*(0.04+l*0.2); }',
     ''
   ].join('\n');
 
@@ -60,7 +62,7 @@
     '  vec3 N=normalize(vec3(dot(r0.xyz,aNrm.xyz),dot(r1.xyz,aNrm.xyz),dot(r2.xyz,aNrm.xyz)));',
     '  vec3 D=normalize(vec3(dot(r0.xyz,aDir.xyz),dot(r1.xyz,aDir.xyz),dot(r2.xyz,aDir.xyz)));',
     '  P+=N*cheekLump(aRoot,aBi,aBw);',
-    '  float t=aVert.x; float L=aPar.x*2.0*uFur.x;',
+    '  float t=aVert.x; float L=aPar.x*2.0*uFur.x*(1.0+cheekF(aBi,aBw)*0.25);',
     '  float wsw=sin(uFocus.w*31.0+aDir.w*9.0)*uFur.w + sin(uFocus.w*2.3+aNrm.w*7.0)*uFur.w*0.6;',
     '  D=normalize(D+cross(vec3(0.0,1.0,0.0),D)*wsw);',
     '  vec3 Dt=D-N*dot(D,N);',
@@ -72,7 +74,7 @@
     '  pos+=(tp/max(td,0.001))*push*L*0.55-N*push*L*0.45;',
     '  vec3 Vv=normalize(uCam-pos);',
     '  vec3 S=normalize(cross(T,Vv));',
-    '  float w=aPar.y*0.1*uFur.y*(1.0-0.92*t*t);',
+    '  float cf=cheekF(aBi,aBw); float w=aPar.y*0.1*uFur.y*(1.0-0.92*t*t)*(1.0+cf*0.55);',
     '  pos+=S*aVert.y*w;',
     // 色：根もと(下毛)→中ほど→先(差し毛)
     '  vec3 tipc=pow(aTip.rgb,vec3(2.2)); vec3 rootc=pow(aRootC.rgb,vec3(2.2));',
@@ -105,7 +107,7 @@
     '  vec3 P=vec3(dot(r0,vec4(aPos,1.0)),dot(r1,vec4(aPos,1.0)),dot(r2,vec4(aPos,1.0)));',
     '  vec3 N=normalize(vec3(dot(r0.xyz,aNrm),dot(r1.xyz,aNrm),dot(r2.xyz,aNrm)));',
     '  P+=N*(cheekLump(aPos,aBi,aBw)+uInflate*aLen);',
-    '  vN=N; vW=P; vC=pow(aCol.rgb,vec3(2.2));',
+    '  vN=N; vW=P; vC=pow(aCol.rgb,vec3(2.2))*(1.0+cheekF(aBi,aBw)*0.9);',
     '  gl_Position=uVP*vec4(P,1.0);',
     '}'
   ].join('\n');
@@ -113,7 +115,7 @@
     'varying vec3 vN; varying vec3 vW; varying vec3 vC;',
     'void main(){',
     '  vec3 N=normalize(vN); float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
-    '  vec3 c=vC*(hemi(N)*0.55+uSunCol*nl*0.22);',
+    '  vec3 c=vC*(hemi(N)*0.62+uSunCol*nl*0.4);',
     '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
     '}'
   ].join('\n');
@@ -199,7 +201,7 @@
     return {
       rootY: 0, rootZ: 0, rootPitch: 0, rootRoll: 0, rootYaw: 0,
       bellyPitch: 0, bellyYaw: 0, chestPitch: 0, chestYaw: 0,
-      headPitch: 0.08, headYaw: 0, headRoll: 0,
+      headPitch: 0.08, headYaw: 0, headRoll: 0, neck: 0,
       pelvisS: [1, 1, 1], bellyS: [1, 1, 1], chestS: [1, 1, 1], headS: [1, 1, 1],
       cheekL: 0, cheekR: 0, cheekJigL: [0, 0, 0], cheekJigR: [0, 0, 0],
       earL: [0, 0], earR: [0, 0],          // [後ろへ倒す, ぴくっ]
@@ -309,7 +311,7 @@
     bw[B.pelvis].q = Q.mul(mq, Q.euler(P.rootPitch, P.rootYaw, P.rootRoll));
     child(B.belly, B.pelvis, off(B.belly, B.pelvis), Q.euler(P.bellyPitch, P.bellyYaw, 0));
     child(B.chest, B.belly, off(B.chest, B.belly), Q.euler(P.chestPitch, P.chestYaw, 0));
-    child(B.head, B.chest, off(B.head, B.chest), Q.euler(P.headPitch, P.headYaw, P.headRoll));
+    child(B.head, B.chest, V.add(off(B.head, B.chest), [0, 0, P.neck || 0]), P.headQ || Q.euler(P.headPitch, P.headYaw, P.headRoll));
     child(B.nose, B.head, off(B.nose, B.head), Q.euler(P.nose[0], P.nose[1], 0));
     child(B.jaw, B.head, off(B.jaw, B.head), Q.euler(P.jaw, 0, 0));
     child(B.cheekL, B.head, V.add(off(B.cheekL, B.head), P.cheekJigL), [0, 0, 0, 1]);
@@ -352,7 +354,7 @@
     // スキニング行列（3行ぶん）
     var ONE = [1, 1, 1], pal = this.palette, tm = this.tmpM;
     function cs(f) { // 頬袋のふくらみ：横へ大きく、後ろへものびる
-      return [1 + f * 1.75, 1 + f * 1.05, 1 + f * 1.25];
+      return [1 + f * 1.8, 1 + f * 1.0, 1 + f * 1.0];
     }
     for (var i = 0; i < B.COUNT; i++) {
       var s = ONE;

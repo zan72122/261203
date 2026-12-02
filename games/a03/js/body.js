@@ -12,7 +12,7 @@
   // 各骨の回転中心（静止姿勢・モデル空間）
   var PIV = H.PIVOT = [];
   PIV[B.pelvis] = [0, 3.0, -3.0]; PIV[B.belly] = [0, 3.0, -0.8]; PIV[B.chest] = [0, 3.0, 1.6]; PIV[B.head] = [0, 3.3, 4.2];
-  PIV[B.nose] = [0, 3.0, 7.4]; PIV[B.cheekL] = [1.15, 2.85, 6.0]; PIV[B.cheekR] = [-1.15, 2.85, 6.0];
+  PIV[B.nose] = [0, 3.0, 7.4]; PIV[B.cheekL] = [0.95, 3.0, 6.6]; PIV[B.cheekR] = [-0.95, 3.0, 6.6];
   PIV[B.earL] = [1.62, 5.0, 4.7]; PIV[B.earR] = [-1.62, 5.0, 4.7];
   PIV[B.armL] = [1.8, 2.4, 2.9]; PIV[B.handL] = [2.0, 0.45, 4.5]; PIV[B.armR] = [-1.8, 2.4, 2.9]; PIV[B.handR] = [-2.0, 0.45, 4.5];
   PIV[B.thighL] = [2.0, 2.4, -2.8]; PIV[B.footL] = [2.4, 0.45, -1.7]; PIV[B.thighR] = [-2.0, 2.4, -2.8]; PIV[B.footR] = [-2.4, 0.45, -1.7];
@@ -95,8 +95,9 @@
       w[bone] += g;
     }
     var hz = H.smooth(3.2, 4.6, z); // 頭側だけ
-    if (x > 0) overlay(B.cheekL, 1.15 * hz * gauss3(x, y, z, [1.75, 2.7, 5.5], [1.25, 1.35, 1.75]));
-    else overlay(B.cheekR, 1.15 * hz * gauss3(x, y, z, [-1.75, 2.7, 5.5], [1.25, 1.35, 1.75]));
+    var ym = H.smooth(4.05, 3.25, y) * H.smooth(0.25, 0.9, Math.abs(x)); // 目より下だけ・正中は動かさない
+    if (x > 0) overlay(B.cheekL, 1.25 * hz * ym * gauss3(x, y, z, [1.9, 2.55, 5.2], [1.3, 1.25, 1.9]));
+    else overlay(B.cheekR, 1.25 * hz * ym * gauss3(x, y, z, [-1.9, 2.55, 5.2], [1.3, 1.25, 1.9]));
     overlay(B.jaw, 0.9 * gauss3(x, y, z, [0, 2.0, 6.7], [1.0, 0.75, 1.3]));
     overlay(B.nose, 1.1 * gauss3(x, y, z, [0, 2.95, 8.5], [1.1, 0.95, 1.0]));
     // 上位4つ
@@ -187,7 +188,7 @@
   var C_GOLD = srgb(206, 132, 72), C_GOLD_D = srgb(168, 98, 50), C_GOLD_L = srgb(232, 178, 122);
   var C_WHITE = srgb(252, 247, 238), C_CREAM = srgb(246, 232, 208);
   var C_DARK = srgb(96, 62, 44), C_TICK = srgb(104, 66, 42);
-  var C_UNDER = srgb(108, 100, 104), C_UNDER_W = srgb(214, 208, 202);
+  var C_UNDER = srgb(108, 100, 104), C_UNDER_W = srgb(226, 220, 212);
   var C_PINK = srgb(236, 176, 170);
   function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
   function segDist2(py, pz, ay, az, by, bz) {
@@ -248,6 +249,8 @@
     tip = mix3(tip, mix3(C_TICK, tip, white * 0.6 + 0.25), rim * 0.55);
     var lift = 0.62 - head * 0.12 + white * (1 - head) * 0.2;
     var dens = 1.0 + head * 2.4 + H.smooth(1.6, 0.8, y) * 0.8;
+    // 頬袋は大きくのびるので、毛を多めに生やしておく
+    dens += 4.0 * H.smooth(3.2, 4.6, z) * H.smooth(4.05, 3.25, y) * gauss3(ax, y, z, [1.9, 2.55, 5.2], [1.3, 1.25, 1.9]);
     return { tip: tip, root: root, tick: tick, len: len, lift: lift, dens: dens, white: white };
   }
 

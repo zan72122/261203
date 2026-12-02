@@ -61,7 +61,11 @@
 
   // ---------- 画面サイズ ----------
   var view = { w: 1, h: 1, scale: 1 };
-  var quality = { res: 1.0, fur: 1.0 };
+  // 画質の段階（重ければ下げ、余裕が続けば上げる）
+  var LEVELS = [[1.0, 1.0], [0.8, 1.0], [0.8, 0.75], [0.62, 0.75], [0.62, 0.55], [0.48, 0.5], [0.38, 0.4]];
+  var qLevel = qs.q ? +qs.q : 1, qFail = [0, 0, 0, 0, 0, 0, 0];
+  var quality = { res: LEVELS[qLevel][0], fur: LEVELS[qLevel][1] };
+  function setLevel(i) { qLevel = Math.max(0, Math.min(LEVELS.length - 1, i)); quality.res = LEVELS[qLevel][0]; quality.fur = LEVELS[qLevel][1]; resize(); }
   function resize() {
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var cw = canvas.clientWidth || window.innerWidth, ch = canvas.clientHeight || window.innerHeight;
@@ -125,10 +129,10 @@
     time += dt;
     // 負荷に応じて解像度と毛の本数を調整
     var ft = dt * 1000; frameAvg += (ft - frameAvg) * 0.05;
-    if (!qs.freeze && !qs.noadapt) {
-      if (frameAvg > 21) { slowT += dt; fastT = 0; } else if (frameAvg < 17.5) { fastT += dt; slowT = 0; } else { slowT = fastT = 0; }
-      if (slowT > 1.2) { slowT = 0; if (quality.res > 0.45) { quality.res *= 0.82; resize(); } else if (quality.fur > 0.5) quality.fur *= 0.85; }
-      if (fastT > 6) { fastT = 0; if (quality.fur < 1) quality.fur = Math.min(1, quality.fur / 0.85); else if (quality.res < 1) { quality.res = Math.min(1, quality.res / 0.9); resize(); } }
+    if (!qs.freeze && !qs.noadapt && now > 2500) {
+      if (frameAvg > 22) { slowT += dt; fastT = 0; } else if (frameAvg < 18) { fastT += dt; slowT = 0; } else { slowT = 0; fastT = 0; }
+      if (slowT > 1.0) { slowT = 0; frameAvg = 17; qFail[qLevel]++; setLevel(qLevel + 1); }
+      if (fastT > 9 && qLevel > 0 && qFail[qLevel - 1] < 2) { fastT = 0; setLevel(qLevel - 1); }
     }
     if (game) {
       if (qs.at && !H.warped) { // 検証用：指定時刻まで早送りして止める
@@ -163,7 +167,9 @@
     gl.clearColor(0.8, 0.75, 0.66, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     scene.draw(env);
     if (game) game.draw(env);
-    ham.draw(env, quality.fur);
+    // 遠いときは毛の本数を減らして太くする（見た目はほぼ同じ）
+    var hd = V.dist(cam.eye, ham.headWorld());
+    ham.draw(env, quality.fur * Math.max(0.5, Math.min(1, 30 / hd)));
     if (game && game.drawLate) game.drawLate(env);
     // 3) 解決 → 後処理
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.fbo);
@@ -177,6 +183,9 @@
     gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
   }
   H.renderOnce = function () { updateCamera(); render(); };
+  // 検証用：ゲーム内時間を進める
+  H.advance = function (sec) { var st = 1 / 60, n = Math.round(sec * 60); for (var i = 0; i < n; i++) { time += st; game.update(st, time); } return time; };
+  H.quality = quality;
   requestAnimationFrame(frame);
   H.ready = true;
 })();

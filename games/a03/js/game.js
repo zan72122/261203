@@ -12,13 +12,13 @@
     p.handL.hc = 0; p.handR.hc = 0;
     if (name === 'low') { p.rootPitch = 0.05; p.chestPitch = 0.1; p.headPitch = 0.55; p.rootY = -0.1; }
     else if (name === 'sit' || name === 'sitrest') {
-      p.rootPitch = -0.6; p.bellyPitch = -0.32; p.chestPitch = -0.3; p.headPitch = 1.0; p.rootY = -0.2; p.rootZ = 0.8;
+      p.rootPitch = -0.6; p.bellyPitch = -0.32; p.chestPitch = -0.3; p.headPitch = 1.0; p.rootY = -0.2; p.rootZ = 0.8; p.neck = -0.8;
       p.pelvisS = [1.14, 0.95, 1.02]; p.bellyS = [1.1, 1.0, 1.0];
       p.footL = [2.6, 0.45, -0.6]; p.footR = [-2.6, 0.45, -0.6];
       p.handL.up = 1; p.handR.up = 1; p.handL.h = HAND_MOUTH_L.slice(); p.handR.h = HAND_MOUTH_R.slice();
       if (name === 'sitrest') { p.handL.h = HAND_CHEST_L.slice(); p.handR.h = HAND_CHEST_R.slice(); p.handL.hc = 1; p.handR.hc = 1; }
     } else if (name === 'tall') {
-      p.rootPitch = -0.98; p.bellyPitch = -0.26; p.chestPitch = -0.2; p.headPitch = 1.15; p.rootY = 0.35; p.rootZ = 1.6;
+      p.rootPitch = -0.98; p.bellyPitch = -0.26; p.chestPitch = -0.2; p.headPitch = 1.15; p.rootY = 0.35; p.rootZ = 1.6; p.neck = -0.4;
       p.bellyS = [0.96, 1.0, 1.06]; p.pelvisS = [1.06, 1.0, 1.0];
       p.footL = [2.5, 0.45, -0.2]; p.footR = [-2.5, 0.45, -0.2];
       p.handL.up = 1; p.handR.up = 1; p.handL.h = HAND_CHEST_L.slice(); p.handR.h = HAND_CHEST_R.slice(); p.handL.hc = 1; p.handR.hc = 1;
@@ -195,9 +195,11 @@
   Game.prototype.walkTo = function* (x, z, reach, speed, brk) {
     var ham = this.ham, n = 0; reach = reach || 0.6;
     if (this.poseName !== 'stand' && this.poseName !== 'run') { this.setPose('stand'); yield* this.wait(0.12); }
+    var bestD = 1e9, stuck = 0;
     while (n++ < 900) {
       var dx = x - ham.pos[0], dz = z - ham.pos[2], d = Math.sqrt(dx * dx + dz * dz);
       var want = Math.atan2(dx, dz), diff = H.angDiff(ham.yaw, want);
+      if (d < bestD - 0.05) { bestD = d; stuck = 0; } else { stuck += this.dt; if (stuck > 0.8) break; }
       if (d <= reach && Math.abs(diff) < 0.3) break;
       if (d <= reach * 0.5) break;
       var maxT = 6.5 * this.dt; var st = H.clamp(diff, -maxT, maxT); ham.yaw += st; this.turnRate = st / this.dt;
@@ -220,7 +222,7 @@
     if (!this.noCollide) {
       push(L.bowl[0], L.bowl[2], L.bowlR + 0.2);
       push(L.sand[0], L.sand[2], L.sandR + 0.5);
-      push(L.house[0], L.house[2], 6.8);
+      push(L.house[0], L.house[2], 6.2);
       var ax = Math.cos(L.wheelYaw), az = -Math.sin(L.wheelYaw);
       for (var i = -1; i <= 1; i++) push(L.wheel[0] + ax * i * 5, L.wheel[2] + az * i * 5, 3.0);
     }
@@ -232,7 +234,7 @@
   Game.prototype.stuff = function* (seed, quick) {
     var g = this, ham = this.ham;
     seed.inT = 0;
-    this.setPose('sit', 14); this.look = null; this.camMode = 'close';
+    this.setPose('sit', 14); this.look = this.cam.eye; this.camMode = 'close';
     var e = 0, dur = quick ? 0.2 : 0.34;
     while (e < dur) { e += this.dt; yield; }
     this.chew = 1;
@@ -316,7 +318,7 @@
   Game.prototype.hoard = function* () {
     var g = this, ham = this.ham;
     this.camMode = 'wide'; this.look = null;
-    yield* this.walkTo(L.hoard[0] - 1.2, L.hoard[2] - 6.4, 0.8, 13, null);
+    yield* this.walkTo(L.hoard[0] - 1.6, L.hoard[2] - 7.0, 0.8, 13, null);
     yield* this.turnTo(Math.atan2(L.hoard[0] - ham.pos[0], L.hoard[2] - ham.pos[2]) , 6);
     this.setPose('sit', 12); this.camMode = 'close';
     yield* this.wait(0.45);
@@ -370,7 +372,7 @@
   // 巣の種を1つ食べる（食べ方が見える）
   Game.prototype.eatOne = function* () {
     var g = this, ham = this.ham;
-    yield* this.walkTo(L.hoard[0] - 1.2, L.hoard[2] - 6.4, 0.9, 13, function () { return g.wantBreak(); });
+    yield* this.walkTo(L.hoard[0] - 1.6, L.hoard[2] - 7.0, 0.9, 13, function () { return g.wantBreak(); });
     var seed = null; for (var i = this.seeds.length - 1; i >= 0; i--) if (this.seeds[i].state === 'pile') { seed = this.seeds[i]; break; }
     if (!seed) { yield* this.lookAround(1.2); return; }
     yield* this.turnTo(Math.atan2(seed.p[0] - ham.pos[0], seed.p[2] - ham.pos[2]), 6);
@@ -614,17 +616,17 @@
       P.headPitch += 0.1 * pa * Math.sin(t * 3);
     }
     if (this.happyT > 0) { this.happyT -= dt; P.happy = Math.max(P.happy, H.clamp(this.happyT * 3, 0, 1)); P.lid = Math.min(P.lid, 1 - 0.6 * H.clamp(this.happyT * 3, 0, 1)); }
-    // 視線：頭を目標へ向ける
-    var wantW = this.look ? 1 : 0; this.lookW = H.damp(this.lookW, wantW, 8, dt);
-    if (this.look) {
-      var cb = ham.bw[B.chest], hp = ham.bw[B.head].p;
-      var d = V.sub(this.look, hp), loc = Q.rot([-cb.q[0], -cb.q[1], -cb.q[2], cb.q[3]], d);
-      var yaw = Math.atan2(loc[0], loc[2]), pitch = Math.atan2(-loc[1], Math.sqrt(loc[0] * loc[0] + loc[2] * loc[2]));
-      this.lookYaw = H.clamp(yaw, -1.1, 1.1); this.lookPitch = H.clamp(pitch, -0.9, 1.5);
-    }
-    this.headYaw = H.damp(this.headYaw, this.lookYaw || 0, 10, dt); this.headPitch = H.damp(this.headPitch, this.lookPitch || 0, 10, dt);
-    P.headYaw = H.lerp(P.headYaw, this.headYaw, this.lookW); P.headPitch = H.lerp(P.headPitch, this.headPitch, this.lookW);
+    // 視線：頭を目標へ向ける（首をかしげすぎないよう、ワールドの上を保つ）
     P.headRoll += Math.sin(t * 0.9) * 0.03;
+    var qBase = Q.euler(P.headPitch, P.headYaw, P.headRoll), qT = qBase;
+    if (this.look) {
+      var cb = ham.bw[B.chest], hp = ham.bw[B.head].p, d = V.sub(this.look, hp);
+      var qW = Q.euler(Math.atan2(-d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2])), Math.atan2(d[0], d[2]), 0);
+      var qL = Q.mul(Q.conj(cb.q), qW), ang = Q.angle(qBase, qL);
+      qT = Q.nlerp(qBase, qL, ang > 1.0 ? 1.0 / ang : 1);
+    }
+    this.headQ = this.headQ ? Q.nlerp(this.headQ, qT, 1 - Math.exp(-10 * dt)) : qT;
+    this.nod = 0;
     // くんくん：鼻とひげ
     this.sniffT -= dt;
     if (this.sniffT <= 0) { this.sniffT = 0.5 + rng.next() * 1.6; this.sniffGoal = rng.next() < 0.6 ? 1 : 0.15; }
@@ -633,11 +635,11 @@
     var sn = this.sniffNow;
     P.nose[0] += Math.sin(t * 41) * 0.09 * sn - 0.04 * sn; P.nose[1] += Math.sin(t * 23) * 0.04 * sn;
     ham.whiskAmp = 0.025 + 0.085 * sn;
-    P.headPitch += Math.sin(t * 20.5) * 0.012 * sn;
+    this.nod += Math.sin(t * 20.5) * 0.012 * sn;
     // もぐもぐ
     this.chewNow = H.damp(this.chewNow || 0, this.chew, 14, dt);
     var ch = this.chewNow;
-    P.jaw += (Math.sin(t * 44) * 0.5 + 0.5) * 0.22 * ch; P.headPitch += Math.sin(t * 44) * 0.018 * ch;
+    P.jaw += (Math.sin(t * 44) * 0.5 + 0.5) * 0.22 * ch; this.nod += Math.sin(t * 44) * 0.018 * ch;
     // まばたき
     this.blinkT -= dt;
     if (this.blinkT <= 0) { this.blinkT = 1.6 + rng.next() * 3.6; this.blink = 1; }
@@ -673,7 +675,8 @@
     }
     this.lastHead = hw.slice();
     // 頬が重いと頭が少し下がる
-    P.headPitch += heavy * 0.06;
+    this.nod += heavy * 0.06;
+    P.headQ = Q.mul(this.headQ, Q.axis(1, 0, 0, this.nod));
     ham.pose = P;
     // 指の位置（毛が寝る）
     if (this.pet && this.pet.hit) ham.touch = [this.pet.hit[0], this.pet.hit[1], this.pet.hit[2], 2.2]; else ham.touch = [0, -100, 0, 1];
@@ -687,9 +690,8 @@
     var mode = this.pet ? 'close' : this.camMode;
     var hx = hp[0], hz = hp[2];
     if (mode === 'close') {
-      var hw = ham.bw[B.head].p;
-      at = [hw[0], H.lerp(hp[1] + 4.3, hw[1], 0.55), hw[2]];
-      eye = [at[0] * 0.72 + 0.5, at[1] + 4.6, at[2] + 23.5 * wide];
+      at = [hx + Math.sin(ham.yaw) * 2.6, hp[1] + 5.1, hz + Math.cos(ham.yaw) * 2.6];
+      eye = [at[0] * 0.8 + 0.6, at[1] + 2.9, at[2] + 24.5 * wide];
     } else if (mode === 'wheel') {
       var wc = this.props.wheelCenter();
       at = [wc[0] + 1.5, wc[1] - 2.8, wc[2]]; eye = [wc[0] + 9, wc[1] + 1.5, wc[2] + 30 * wide];
@@ -790,6 +792,12 @@
     c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move);
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  };
+  // 文字のない案内：しばらく触られないと、指のしるしが床をトントンする
+  Game.prototype.hint = function (t) {
+    var el = this.hintEl || (this.hintEl = document.getElementById('hint')); if (!el) return;
+    var show = (!this.everInput && t > 6) || (this.everInput && t - this.lastInput > 40);
+    if (show !== this.hintOn) { this.hintOn = show; el.className = show ? 'on' : ''; }
   };
   // 触った場所のほうを見る
   Game.prototype.poke = function (p) { this.look = [p[0], p[1] + 2, p[2]]; this.sniff = 1; };

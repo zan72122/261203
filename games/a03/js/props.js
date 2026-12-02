@@ -9,8 +9,8 @@
     bowl: [-8.5, 0, 4.0], bowlR: 3.3,
     sand: [11.0, 0, 5.5], sandR: 5.0,
     wheel: [-11.5, 0, -13.5], wheelR: 8.0, wheelW: 6.4, wheelYaw: 0.42,
-    house: [13.0, 0, -15.0], houseYaw: -0.5,
-    hoard: [8.2, 0, -6.0]
+    house: [15.0, 0, -16.0], houseYaw: -0.5,
+    hoard: [5.0, 0, -4.5]
   };
   ['bowl', 'sand', 'wheel', 'house', 'hoard'].forEach(function (k) { L[k][1] = H.floorH(L[k][0], L[k][2]); });
 

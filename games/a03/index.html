@@ -11,11 +11,29 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#d9c7a6;touch-action:none;position:fixed;inset:0}
 #stage{display:block;width:100%;height:100%;touch-action:none}
+#hint{position:fixed;left:57%;top:60%;width:15vmin;height:19vmin;pointer-events:none;opacity:0;transition:opacity .7s}
+#hint.on{opacity:.95}
+#hint svg{width:100%;height:100%;overflow:visible}
+#hint .hand{animation:tap 1.5s ease-in-out infinite;transform-origin:50% 50%}
+#hint .ring{animation:ring 1.5s ease-out infinite;transform-origin:34px 38px}
+#hint .seed{animation:seed 1.5s ease-in infinite}
+@keyframes tap{0%,100%{transform:translate(10px,-16px)}45%,60%{transform:translate(0,0)}}
+@keyframes ring{0%,44%{transform:scale(.2);opacity:0}50%{opacity:.9}100%{transform:scale(1.5);opacity:0}}
+@keyframes seed{0%,50%{transform:translate(0,0);opacity:0}55%{opacity:1}100%{transform:translate(0,46px) rotate(60deg);opacity:1}}
+.nogl #hint{display:none}
 </style>
 </head>
 <body>
 <canvas id="stage"></canvas>
+<div id="hint" aria-hidden="true"><svg viewBox="0 0 120 150">
+<ellipse class="ring" cx="34" cy="38" rx="20" ry="20" fill="none" stroke="#fff" stroke-width="5"/>
+<g class="seed"><ellipse cx="34" cy="44" rx="6" ry="11" fill="#2b2622"/><path d="M31 36 L32 52 M36 35 L36 53" stroke="#e9e2d2" stroke-width="2" fill="none"/></g>
+<g class="hand">
+<path d="M26 40 C22 30 34 24 39 34 L52 62 L60 58 C66 55 72 58 73 64 C80 62 86 66 86 73 C93 73 97 79 96 86 L92 112 C90 128 76 138 60 134 C46 131 38 122 32 108 L20 84 C16 75 26 70 32 78 L38 88 Z" fill="#ffe1cc" stroke="#7a5a4a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M60 58 L66 78 M73 64 L78 82 M86 73 L88 88" stroke="#7a5a4a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+</g></svg></div>
 <script src="js/core.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/body.js"></script>
 <script src="js/hamster.js"></script>
 <script src="js/scene.js"></script>
