@@ -251,6 +251,8 @@
     var dens = 1.0 + head * 2.4 + H.smooth(1.6, 0.8, y) * 0.8;
     // 頬袋は大きくのびるので、毛を多めに生やしておく
     dens += 4.0 * H.smooth(3.2, 4.6, z) * H.smooth(4.05, 3.25, y) * gauss3(ax, y, z, [1.9, 2.55, 5.2], [1.3, 1.25, 1.9]);
+    // 首すじ〜肩のくぼみ：腕を動かすと開いて地肌が見えやすいので、毛を多めに植える
+    dens += 3.0 * gauss3(ax, y, z, [2.1, 2.5, 3.7], [1.1, 1.5, 1.3]);
     return { tip: tip, root: root, tick: tick, len: len, lift: lift, dens: dens, white: white };
   }
 
@@ -350,7 +352,7 @@
       var c = coat(p, n, F); vcoat[i] = c;
       for (var k = 0; k < 4; k++) { bi[i * 4 + k] = w.i[k]; bw[i * 4 + k] = Math.round(w.w[k] * 255); }
       // 地肌（毛の奥）の色：根もと色を暗く
-      var sk = mix3(c.root, c.tip, 0.78);
+      var sk = mix3(c.root, c.tip, 0.9);
       col[i * 4] = sk[0] * 255; col[i * 4 + 1] = sk[1] * 255; col[i * 4 + 2] = sk[2] * 255; col[i * 4 + 3] = 255;
       flen[i] = c.len;
     }

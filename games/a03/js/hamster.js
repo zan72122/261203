@@ -81,11 +81,11 @@
     '  vec3 base=mix(rootc,tipc,smoothstep(0.02,0.5,t));',
     '  base=mix(base,base*vec3(0.34,0.27,0.24),aPar.z*smoothstep(0.6,0.98,t));',
     '  base=mix(base,max(base,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
-    '  float ao=mix(mix(uFur2.z,1.0,clamp(cf*0.6,0.0,1.0)),1.0,smoothstep(0.0,0.75,t));',
+    '  float ao=mix(mix(uFur2.z,1.0,clamp(cf*0.6+aPar.w*0.34,0.0,1.0)),1.0,smoothstep(0.0,0.75,t));',
     '  float TL=dot(T,uSunDir); float kd=sqrt(max(0.0,1.0-TL*TL));',
     '  float nl=dot(N,uSunDir); float wrap=clamp(nl*0.62+0.38,0.0,1.0);',
     '  float diff=mix(wrap,kd*smoothstep(-0.55,0.25,nl),0.42);',
-    '  float sh=shadow4(pos+N*0.25+uSunDir*0.25,0.0025); sh=mix(sh,1.0,0.12);',
+    '  float sh=shadow4(pos+N*0.25+uSunDir*0.25,0.0025); sh=mix(sh,1.0,0.12+0.2*aPar.w);',
     '  vec3 Hh=normalize(uSunDir+Vv); float TH=dot(T,Hh);',
     '  float spec=pow(max(0.0,1.0-TH*TH),28.0)*uFur2.y*smoothstep(0.2,0.9,t)*smoothstep(-0.2,0.4,nl);',
     '  float nv=abs(dot(N,Vv)); float rim=pow(1.0-nv,2.6)*(dot(uRimDir,N)*0.5+0.5);',
@@ -102,9 +102,9 @@
   var SKIN_VS = H.GLSL_COMMON + H.GLSL_SKIN + [
     'attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol; attribute vec4 aBi; attribute vec4 aBw; attribute float aLen;',
     'uniform float uInflate;',
-    'varying vec3 vN; varying vec3 vW; varying vec3 vC;',
+    'varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vR;',
     'void main(){',
-    '  vec4 r0,r1,r2; skinRows(aBi,aBw,r0,r1,r2);',
+    '  vec4 r0,r1,r2; skinRows(aBi,aBw,r0,r1,r2); vR=aPos;',
     '  vec3 P=vec3(dot(r0,vec4(aPos,1.0)),dot(r1,vec4(aPos,1.0)),dot(r2,vec4(aPos,1.0)));',
     '  vec3 N=normalize(vec3(dot(r0.xyz,aNrm),dot(r1.xyz,aNrm),dot(r2.xyz,aNrm)));',
     '  P+=N*(cheekLump(aPos,aBi,aBw)+uInflate*aLen);',
@@ -114,11 +114,13 @@
     '}'
   ].join('\n');
   var SKIN_FS = H.GLSL_COMMON + [
-    'varying vec3 vN; varying vec3 vW; varying vec3 vC;',
+    'varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vR;',
     'void main(){',
     '  vec3 N=normalize(vN); float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
-    '  float sh=mix(shadow4(vW+N*0.2+uSunDir*0.2,0.0025),1.0,0.2);',
-    '  vec3 c=vC*(hemi(N)*0.6+uSunCol*nl*0.5*sh);',
+    // 毛のすき間から見える地肌にも、ねた毛のすじを入れる（つるっとした面に見せない）
+    '  float st=sin(vR.x*31.0+sin(vR.y*13.0+vR.z*9.0)*2.6)*0.5+0.5; float st2=sin(vR.y*47.0+vR.z*39.0+sin(vR.x*17.0)*2.0)*0.5+0.5;',
+    '  float rimS=clamp(dot(N,uRimDir)*0.7+0.5,0.0,1.0);',
+    '  vec3 c=vC*(0.86+0.18*st*st2+0.07*st)*(hemi(N)*0.92+uSunCol*nl*0.42+uRimCol*rimS*0.42);',
     '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');

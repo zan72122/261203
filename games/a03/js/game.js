@@ -6,7 +6,7 @@
 
   // ---------- ポーズの型 ----------
   var HAND_MOUTH_L = [0.6, 1.7, 8.5], HAND_MOUTH_R = [-0.6, 1.7, 8.5];
-  var HAND_CHEST_L = [0.75, 1.5, 4.9], HAND_CHEST_R = [-0.75, 1.5, 4.9];
+  var HAND_CHEST_L = [1.25, 0.15, 2.7], HAND_CHEST_R = [-1.25, 0.15, 2.7];
   function preset(name) {
     var p = H.defaultPose();
     p.handL.hc = 0; p.handR.hc = 0;
@@ -338,6 +338,8 @@
         var sl = this.pileSlot(this.pileN++);
         var mw = ham.mouthWorld();
         var s = this.newSeed([mw[0], mw[1] - 0.2, mw[2]], 'spill'); s.slot = sl;
+        // 山が大きくなりすぎたら、いちばん古い種（山の底）から片づける
+        if (this.pileN > 150) { for (var j = 0; j < this.seeds.length; j++) if (this.seeds[j].state === 'pile') { this.seeds.splice(j, 1); this.pileN--; break; } }
         var fw = [Math.sin(ham.yaw), Math.cos(ham.yaw)];
         s.v = [fw[0] * (5 + this.rng.next() * 4) + this.rng.gauss() * 2, 6 + this.rng.next() * 8, fw[1] * (5 + this.rng.next() * 4) + this.rng.gauss() * 2];
         if (H.audio) H.audio.plip(this.cheekTotal());
@@ -703,7 +705,9 @@
     var mode = this.pet ? 'close' : this.camMode;
     var hx = hp[0], hz = hp[2];
     if (mode === 'close') {
-      at = [hx + Math.sin(ham.yaw) * 2.6, hp[1] + 5.1, hz + Math.cos(ham.yaw) * 2.6];
+      // 立ち上がって背が高くなったら、頭が切れないよう少し見上げる
+      var hc2 = Math.max(0, ham.headWorld()[1] - hp[1] - 8.4);
+      at = [hx + Math.sin(ham.yaw) * 2.6, hp[1] + 5.1 + hc2 * 0.8, hz + Math.cos(ham.yaw) * 2.6];
       eye = [at[0] * 0.8 + 0.6, at[1] + 2.9, at[2] + 24.5 * wide];
     } else if (mode === 'wheel') {
       var wc = this.props.wheelCenter();
