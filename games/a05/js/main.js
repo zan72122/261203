@@ -224,7 +224,7 @@
     digDone: false, digging: false, digProg: 0, digT: 0,
     tunnelFrom: null, tunnelTo: null,
     earAim: { L: 0, R: 0 }, earBack: 0.12, earT: 0,
-    gameT: 0, autoDigAt: qs.dig ? parseFloat(qs.dig) : 27, lastTouchT: -99, happyT: 0, nextBinky: false,
+    gameT: 0, autoDigAt: qs.dig ? parseFloat(qs.dig) : 24, lastTouchT: -99, happyT: 0, nextBinky: false,
     yOff: 0, sink: 0, dirt: 0, excite: 0, hintT: 0, hintDone: false
   };
 
@@ -720,9 +720,10 @@
       if (B.subT > tHead) { setSub('out'); }
     } else if (B.sub === 'out') {
       if (B.subT < 0.05) {
-        var d = M.norm([env.camPos[0] * 0.3 - hole[0], 0, 30]);
-        var p = clampToField([hole[0] + d[0] * 21, 0, hole[1] + d[2] * 21]);
-        startHop(p[0], p[2], { h: 13, T: 0.46, amt: 1, yaw: rabbit.yaw });
+        // leap out sideways, towards the middle of the lawn (never into the lens)
+        var d = M.norm([HOME[0] - 6 - hole[0], 0, HOME[2] - 4 - hole[1]]);
+        var p = clampToField([hole[0] + d[0] * 23, 0, hole[1] + d[2] * 23]);
+        startHop(p[0], p[2], { h: 12, T: 0.5, amt: 1 });
         B.sinkFrom = B.sink;
         Snd.whee();
       }
@@ -996,7 +997,7 @@
     time += dt; B.gameT += dt; B.t += dt;
     if (B.pause > 0) B.pause -= dt;
     var c = rabbit.ctl;
-    c.dig = 0; c.digRate = 0; c.earFlick = Math.max(0, c.earFlick - dt * 2.2);
+    c.dig = 0; c.digRate = 0; c.lid = 0; c.jawOpen = 0; c.earFlick = Math.max(0, c.earFlick - dt * 2.2);
     if (B.state !== 'binky') { /* flat is driven below */ }
     switch (B.state) {
       case 'idle': idleUpdate(dt); break;
@@ -1010,7 +1011,7 @@
       default: break;
     }
     // auto-dig must not wait forever behind a long meal or cuddle
-    if (!B.digDone && !B.digging && B.gameT > B.autoDigAt + 11 && (B.state === 'eat' || B.state === 'pet' || B.state === 'investigate') && !B.hop) {
+    if (!B.digDone && !B.digging && B.gameT > B.autoDigAt + 8 && (B.state === 'eat' || B.state === 'pet' || B.state === 'investigate') && !B.hop) {
       if (B.food && B.food.state === 'mouth') B.food.state = 'gone';
       B.bliss = 0; B.petting = false; startDig();
     }
@@ -1066,6 +1067,7 @@
       if (B.sub === 'under' && B.subT > 1.0) { focus = [HOLE_B[0] * 0.8, 7, HOLE_B[1] - 20]; fov = 36; }
     } else if (B.state === 'emerge') {
       focus = [B.emHole[0] * 0.85, 9, B.emHole[1] - 8]; fov = B.emHole === HOLE_B ? 30 : 30;
+      if (B.sub === 'out') { focus = [rp[0] * 0.8, 10, rp[2] - 12]; fov = 40; }
       if (B.sub === 'shake') { focus = [rp[0] * 0.8, 9, rp[2] - 10]; fov = 34; }
     } else if (B.state === 'tunnel') {
       var th = B.sub === 'under' ? B.tunnelTo : B.tunnelFrom;

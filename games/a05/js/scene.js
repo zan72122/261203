@@ -13,7 +13,7 @@
     // dig state (x, z, radius, depth/height)
     this.holeA = new Float32Array([32, -38, 9.5, 0]);
     this.holeB = new Float32Array([26, 50, 9.0, 0]);
-    this.mound = new Float32Array([-8, -40, 30, 0]);
+    this.mound = new Float32Array([-14, -41, 36, 0]);
     this.patch = new Float32Array([33, -38, 15, 1]);
     this.press = new Float32Array(8 * 4);
     this.farCol = [0.20, 0.36, 0.085];
@@ -83,9 +83,10 @@
   function moundH(x, z, m) {
     var dx = (x - m[0]) / Math.max(m[2], 0.01), dz = (z - m[1]) / Math.max(m[2], 0.01);
     var r2 = dx * dx + dz * dz;
-    var lump = 0.06 * Math.sin(x * 0.9) * Math.sin(z * 1.1 + 1.3) + 0.04 * Math.sin(x * 2.3 + z * 1.7);
-    var c = Math.max(0, 1 - r2);
-    return m[3] * (c * c * (1 + 0.6 * c) / 1.6) * (1 + lump);
+    var lump = 0.05 * Math.sin(x * 0.42) * Math.sin(z * 0.5 + 1.3) + 0.025 * Math.sin(x * 0.9 + z * 0.7);
+    var c = Math.max(0, (1.0198 - Math.sqrt(r2 + 0.04)) / 0.8198);
+    c *= 1 - 0.35 * (1 - c) * (1 - c) * M.smooth(0.55, 1.0, Math.sqrt(r2));
+    return m[3] * c * (1 + lump * (1 - c * c));
   }
   function lawnH(x, z) {
     return 0.5 * Math.sin(x * 0.045 + 1.0) * Math.sin(z * 0.05 + 2.0) + 0.25 * Math.sin(x * 0.13 + z * 0.11);
