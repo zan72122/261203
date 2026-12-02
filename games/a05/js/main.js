@@ -61,6 +61,7 @@
     var th = Math.tan(cam.fov / 2);
     env.camF = f; env.camR = M.mul(r, th * aspect); env.camU = M.mul(u, th);
     env.occ = rabbit.occ;
+    env.catchDir = M.norm(M.add(M.add(M.mul(r, -0.35), M.mul(u, 0.55)), M.mul(f, -0.75)));
     // grass pressed under the body
     var pz = scene.press, bw = rabbit.boneWorld('pelvis', [0, 3, -2]), cw = rabbit.boneWorld('chest', [0, 3, 7]);
     pz[0] = bw[0]; pz[1] = bw[2]; pz[2] = 9; pz[3] = 1;

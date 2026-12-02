@@ -430,8 +430,8 @@
   var L_WH = [['aPos', 3], ['aTan', 3], ['aSSB', 3]];
 
   Rabbit.PALETTE = {
-    root: [0.115, 0.105, 0.115], mid: [0.56, 0.36, 0.17], tip: [0.045, 0.032, 0.024],
-    white: [0.93, 0.88, 0.80], warm: [0.70, 0.40, 0.16]
+    root: [0.075, 0.068, 0.075], mid: [0.40, 0.245, 0.115], tip: [0.028, 0.02, 0.016],
+    white: [0.80, 0.76, 0.70], warm: [0.52, 0.27, 0.095]
   };
 
   Rabbit.prototype.draw = function (env) {
@@ -475,7 +475,7 @@
     for (var s = 1; s >= -1; s -= 2) {
       var ec = RM.eyeCenter(s), er = RM.EYE_R;
       // eye frame: z = outward gaze, y = up, x = along head
-      var z = M.norm([0.93 * s, 0.16, 0.33]);
+      var z = M.norm([0.88 * s, 0.14, 0.45]);
       var x = M.norm(M.cross([0, 1, 0], z));
       var y = M.cross(z, x);
       var hw = this.world[BI.head], hp = BONES[BI.head].pivot;
@@ -486,8 +486,9 @@
       loc[12] = ec[0] - hp[0]; loc[13] = ec[1] - hp[1]; loc[14] = ec[2] - hp[2]; loc[15] = 1;
       var mm = M.m4mul(this.tmp, hw, loc);
       gl.uniformMatrix4fv(p.u.uModel, false, mm);
-      gl.uniform4f(p.u.uLid, 0.66 * lidOpen - 0.04 * this.lidNow, 0.56 * lidOpen - 0.02, 0, s);
-      gl.uniform3f(p.u.uLidCol, 0.62, 0.52, 0.42);
+      gl.uniform4f(p.u.uLid, 0.60 * lidOpen - 0.06 * this.lidNow, 0.52 * lidOpen - 0.04, 0.70, s);
+      gl.uniform3fv(p.u.uCatch, env.catchDir);
+      gl.uniform3f(p.u.uLidCol, 0.20, 0.135, 0.085);
       gl.uniform1f(p.u.uEyeSh, 1.0);
       gl.drawElements(gl.TRIANGLES, this.model.sphere.idx.length, gl.UNSIGNED_SHORT, 0);
     }

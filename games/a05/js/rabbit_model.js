@@ -51,8 +51,8 @@
   R.BONES = BONES; R.BI = BI; R.NB = BONES.length;
   R.EAR_LEN = EAR_LEN;
 
-  var EYE_R = 1.12;
-  function eyeCenter(s) { return [3.02 * s, 14.75, 14.35]; }
+  var EYE_R = 1.3;
+  function eyeCenter(s) { return [2.2 * s, 14.65, 14.7]; }
   R.EYE_R = EYE_R; R.eyeCenter = eyeCenter;
   var NOSE_C = [0, 13.18, 18.95];
   R.NOSE_C = NOSE_C;
@@ -89,7 +89,7 @@
   var F_BROW = { len: 0.8, lift: 22, w: 0.034, den: 330 };
   var F_MUZ = { len: 0.55, lift: 20, w: 0.030, den: 430 };
   var F_PAD = { len: 0.5, lift: 30, w: 0.028, den: 480 };
-  var F_CHEEK = { len: 1.7, lift: 36, w: 0.045, den: 200 };
+  var F_CHEEK = { len: 1.35, lift: 30, w: 0.042, den: 230 };
   var F_CHIN = { len: 0.9, lift: 30, w: 0.036, den: 300 };
   var F_ARM = { len: 1.8, lift: 32, w: 0.050, den: 130 };
   var F_FORE = { len: 1.0, lift: 26, w: 0.040, den: 220 };
@@ -111,15 +111,15 @@
   both({ name: 'paw', b: 'paw', c: [3.0, 0.95, 12.0], r: [1.35, 0.95, 2.1], grp: 'fore', sideGrp: true, fur: F_PAW, sig: 0.6, flow: 'toe' });
   prim({ name: 'tail', b: 'tail', c: [0, 5.7, -10.0], r: [2.2, 2.3, 2.3], grp: 'tail', fur: F_TAIL, sig: 0.9, flow: 'tail' });
   // head
-  prim({ name: 'skull', b: 'head', c: [0, 14.3, 12.8], r: [3.85, 3.75, 4.3], grp: 'head', fur: F_SKULL, sig: 0.9, flow: 'head' });
-  prim({ name: 'brow', b: 'head', c: [0, 14.35, 15.5], r: [2.55, 2.45, 3.3], grp: 'head', fur: F_BROW, sig: 0.5, flow: 'head', rot: [0.25, 0, 0] });
-  prim({ name: 'muzzle', b: 'head', c: [0, 12.95, 16.7], r: [2.15, 1.85, 2.4], grp: 'head', fur: F_MUZ, sig: 0.4, flow: 'head' });
-  both({ name: 'cheek', b: 'head', c: [2.25, 12.7, 13.6], r: [2.2, 2.45, 2.8], grp: 'head', fur: F_CHEEK, sig: 0.5, flow: 'cheek' });
+  prim({ name: 'skull', b: 'head', c: [0, 14.3, 12.8], r: [3.55, 3.7, 4.3], grp: 'head', fur: F_SKULL, sig: 0.9, flow: 'head' });
+  prim({ name: 'brow', b: 'head', c: [0, 14.35, 15.5], r: [2.35, 2.4, 3.3], grp: 'head', fur: F_BROW, sig: 0.5, flow: 'head', rot: [0.25, 0, 0] });
+  prim({ name: 'muzzle', b: 'head', c: [0, 13.0, 16.7], r: [1.65, 1.6, 2.4], grp: 'head', fur: F_MUZ, sig: 0.4, flow: 'head' });
+  both({ name: 'cheek', b: 'head', c: [2.3, 12.35, 12.6], r: [1.85, 2.2, 2.8], grp: 'head', fur: F_CHEEK, sig: 0.5, flow: 'cheek' });
   PR[PR.length - 2].b = 'head'; PR[PR.length - 1].b = 'head';
   PR[PR.length - 2].bone = BI.head; PR[PR.length - 1].bone = BI.head;
-  both({ name: 'pad', b: 'pad', c: [0.98, 12.35, 17.85], r: [1.22, 1.02, 1.2], grp: 'head', fur: F_PAD, sig: 0.35, flow: 'pad' });
+  both({ name: 'pad', b: 'pad', c: [0.78, 12.35, 17.95], r: [0.95, 0.85, 1.0], grp: 'head', fur: F_PAD, sig: 0.35, flow: 'pad' });
   prim({ name: 'nosetip', b: 'nose', c: [0, 13.2, 18.6], r: [0.82, 0.66, 0.72], grp: 'head', fur: F_PAD, sig: 0.3, flow: 'head' });
-  prim({ name: 'chin', b: 'jaw', c: [0, 11.55, 16.4], r: [1.45, 0.95, 1.8], grp: 'head', fur: F_CHIN, sig: 0.4, flow: 'chin' });
+  prim({ name: 'chin', b: 'jaw', c: [0, 11.6, 16.5], r: [1.25, 0.85, 1.7], grp: 'head', fur: F_CHIN, sig: 0.4, flow: 'chin' });
   R.PRIMS = PR;
 
   var GROUP_K = { torso: 0.9, head: 0.34, tail: 0.5 };
@@ -223,23 +223,24 @@
     }
     if (name.indexOf('chin') === 0) { white = 0.95; tip = 0; }
     if (name.indexOf('cheek') === 0) {
-      white = Math.max(white, M.smooth(12.2, 10.6, p[1]) * 0.9);
-      warm = Math.max(warm, 0.3);
-      tip *= 0.6;
+      white = Math.max(white, M.smooth(11.0, 10.0, p[1]) * 0.8);
+      warm = Math.max(warm, 0.25);
+      tip *= 0.8;
     }
-    if (name.indexOf('pad') === 0) { white = Math.max(white, 0.55 + 0.4 * M.smooth(12.6, 11.8, p[1])); tip = 0.05; }
+    if (name.indexOf('pad') === 0) { white = Math.max(white, 0.10 + 0.75 * M.smooth(12.2, 11.6, p[1])); warm = 0.45; tip = 0.15; }
     if (name.indexOf('muzzle') === 0) {
-      white = Math.max(white, M.smooth(12.6, 11.4, p[1]) * 0.9);
-      warm = Math.max(warm, 0.35); tip *= 0.5;
+      white = Math.max(white, M.smooth(11.9, 11.2, p[1]) * 0.85);
+      warm = Math.max(warm, 0.35); tip *= 0.7;
     }
     if (name.indexOf('nosetip') === 0) { white = Math.max(white, 0.35); warm = 0.3; tip = 0.1; }
     // eye ring
     if (o && o.grp === 'head') {
       var s = p[0] >= 0 ? 1 : -1, ec = eyeCenter(s);
       var de = M.dist(p, ec) / EYE_R;
-      var ring = M.smooth(2.05, 1.25, de);
-      white = Math.max(white, ring * 0.82);
-      tip *= 1 - ring * 0.9;
+      var ring = M.smooth(1.6, 1.1, de);
+      white = Math.max(white, ring * 0.12);
+      warm = Math.max(warm, ring * 0.75);
+      tip *= 1 - ring * 0.85;
       // darker forehead blaze / between ears
       if (p[1] > 16.0 && ax < 2.2) tip = Math.min(1, tip + 0.15);
     }
@@ -262,9 +263,9 @@
     var x = Math.abs(p[0]), y = p[1] - NOSE_C[1], z = p[2];
     if (z < 18.3) return 0;
     // inverted triangle, wide on top
-    var halfW = 0.2 + (y + 0.34) * 0.72;
+    var halfW = 0.12 + (y + 0.32) * 0.68;
     if (halfW <= 0) return 0;
-    var m = M.smooth(halfW + 0.07, halfW - 0.07, x) * M.smooth(0.34, 0.24, y) * M.smooth(-0.38, -0.3, y);
+    var m = M.smooth(halfW + 0.06, halfW - 0.06, x) * M.smooth(0.30, 0.22, y) * M.smooth(-0.36, -0.28, y);
     return m * M.smooth(18.3, 18.6, z);
   }
   R.noseMask = noseMask;
@@ -377,8 +378,8 @@
             away = M.norm(M.sub(away, M.mul(n, M.dot(away, n))));
             var t = M.smooth(2.0, 1.0, de);
             flow = M.norm(M.mix(flow, away, t * 0.9));
-            len *= 0.42 + 0.58 * (1 - t);
-            lift *= 1 - 0.45 * t;
+            len *= 0.6 + 0.4 * (1 - t);
+            lift *= 1 - 0.6 * t;
           }
           // mouth slit between pads and chin
           var dm = M.dist(p, [0, 11.95, 17.9]);
