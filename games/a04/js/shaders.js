@@ -156,10 +156,10 @@ void main() {
     float h0 = texture2D(u_hgt, v_uv).r;
     float hu = texture2D(u_hgt, v_uv + vec2(e, 0.0)).r;
     float hv = texture2D(u_hgt, v_uv + vec2(0.0, e)).r;
-    float bs = 1.1 + u_puff * 1.3;
+    float bs = (1.1 + u_puff * 1.3) * (1.0 - 0.78 * whiteness);
     N = normalize(N + bs * ((hu - h0) * TT - (hv - h0) * TL));
     // 羽の重なりの微小な遮蔽
-    alb *= mix(0.86, 1.0, h0) ;
+    alb *= mix(mix(0.86, 0.97, whiteness), 1.0, h0);
     feather = 1.0;
   } else if (u_part == 3 || u_part == 4) {
     vec3 t = texture2D(u_tex, v_uv).rgb;
@@ -192,17 +192,17 @@ void main() {
     vec3 iris = mix(vec3(0.22, 0.085, 0.025), vec3(0.34, 0.15, 0.05), smoothstep(0.2, 0.55, r));
     float ang = atan(e.y, e.x);
     iris *= 0.8 + 0.25 * sin(ang * 23.0) * sin(ang * 7.0 + 1.0);
-    alb = mix(vec3(0.004), iris, smoothstep(0.30, 0.36, r));
-    alb = mix(alb, vec3(0.01), smoothstep(0.53, 0.60, r));
+    alb = mix(vec3(0.004), iris, smoothstep(0.32, 0.38, r));
+    alb = mix(alb, vec3(0.01), smoothstep(0.56, 0.62, r));
     vec3 ring = vec3(0.80, 0.80, 0.78);
-    float ringM = smoothstep(0.58, 0.63, r) * (1.0 - smoothstep(0.80, 0.86, r));
+    float ringM = smoothstep(0.60, 0.65, r) * (1.0 - smoothstep(0.84, 0.90, r));
     alb = mix(alb, ring, ringM);
-    alb = mix(alb, vec3(0.012), smoothstep(0.82, 0.88, r));
+    alb = mix(alb, vec3(0.012), smoothstep(0.86, 0.92, r));
     float lidTop = mix(0.95, 0.04, u_blink);
     float lidBot = mix(-0.95, -0.02, u_blink);
     float lid = max(smoothstep(lidTop - 0.03, lidTop + 0.03, e.y), smoothstep(lidBot + 0.03, lidBot - 0.03, e.y));
-    lid *= (1.0 - smoothstep(0.80, 0.86, r));
-    isEye = (1.0 - ringM) * (1.0 - smoothstep(0.58, 0.62, r)) * (1.0 - lid);
+    lid *= (1.0 - smoothstep(0.84, 0.90, r));
+    isEye = (1.0 - ringM) * (1.0 - smoothstep(0.60, 0.64, r)) * (1.0 - lid);
     alb = mix(alb, ring * 0.93, lid);
     gloss = isEye * 1.6;
     shin = 260.0;
@@ -291,7 +291,7 @@ void main() {
   }
   // 輪郭のけば立ち（産毛が光をひろう）
   float fr = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-  float rimAmt = feather * mix(0.36, 0.16, whiteness) + gloss * 0.15;
+  float rimAmt = feather * mix(0.30, 0.14, whiteness) * (u_part == 3 ? 0.45 : 1.0) + gloss * 0.15;
   vec3 rimC = under > 0.5 ? vec3(0.34, 0.72, 0.85) * 1.5 : skyC * (0.55 + 0.45 * N.y) + KEY * 0.25 * sh * max(ndl + 0.3, 0.0);
   col += fr * rimC * rimAmt;
   // 水中では羽毛にとじこめた空気の膜が銀色に光る

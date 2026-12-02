@@ -75,10 +75,10 @@
   }
 
   // ---- ジェンツーの模様（θ: 腹中心=0, 背中心=±π / L: cm）: 1=白 0=黒
-  const BON_R = 5.1, BON_XM = 5.0;
+  const BON_R = 5.1, BON_XM = 5.5;
   function bonnetDist(a, L) { // 白い帯（左右の目の上をつなぐ）までの距離（cm, 内側は負）
     const x = (Math.PI - a) * BON_R;
-    const Lc = 60.3 + 0.27 * x, hw = 0.72 + 0.26 * Math.min(x, BON_XM);
+    const Lc = 59.5 + 0.3 * x, hw = 0.72 + 0.26 * Math.min(x, BON_XM);
     const dL = Math.abs(L - Lc) - hw;
     const dx = x - BON_XM;
     if (dx > 0) return Math.hypot(Math.max(dL + 0.6, 0), dx) - 0.6;
@@ -115,7 +115,7 @@
       const L = (y / H) * PS.LTOT;
       for (let x = 0; x < W; x += step) {
         const th = -Math.PI + (x / W) * A.TAU;
-        g.fillStyle = pattern(th, L, 1) ? 'rgb(214,218,226)' : 'rgb(14,15,19)';
+        g.fillStyle = pattern(th, L, 1) ? 'rgb(236,239,244)' : 'rgb(14,15,19)';
         g.fillRect(x, y, step, step);
       }
     }
@@ -128,16 +128,16 @@
       const k = 0.82 + i * 0.09;
       blackS.push(featherSprite(SW, SH, 'rgb(9,10,14)', `rgb(${22 * k | 0},${24 * k | 0},${32 * k | 0})`, `rgb(${52 * k | 0},${58 * k | 0},${74 * k | 0})`, 'rgb(120,135,165)', 0.22));
       headS.push(featherSprite(SW, SH, 'rgb(8,8,11)', `rgb(${17 * k | 0},${18 * k | 0},${23 * k | 0})`, `rgb(${40 * k | 0},${43 * k | 0},${53 * k | 0})`, 'rgb(110,120,145)', 0.18));
-      const w = 0.955 + i * 0.011;
-      whiteS.push(featherSprite(SW, SH, `rgb(${178 * w | 0},${185 * w | 0},${202 * w | 0})`, `rgb(${232 * w | 0},${235 * w | 0},${241 * w | 0})`, `rgb(${Math.min(255, 255 * w) | 0},${Math.min(255, 255 * w) | 0},${Math.min(255, 252 * w) | 0})`, 'rgb(150,160,185)', 0.2));
+      const w = 0.972 + i * 0.007;
+      whiteS.push(featherSprite(SW, SH, `rgb(${236 * w | 0},${239 * w | 0},${245 * w | 0})`, `rgb(${246 * w | 0},${248 * w | 0},${251 * w | 0})`, `rgb(${Math.min(255, 255 * w) | 0},${Math.min(255, 255 * w) | 0},${Math.min(255, 253 * w) | 0})`, 'rgb(190,198,215)', 0.1));
     }
     const shB = shadowSprite(SW, SH, 'rgba(0,0,0,0.5)');
-    const shW = shadowSprite(SW, SH, 'rgba(70,84,120,0.3)');
+    const shW = shadowSprite(SW, SH, 'rgba(90,104,140,0.055)');
     const hS = heightSprite(SW, SH);
 
     const pxPerCmV = H / PS.LTOT;
     let L = 0.5, row = 0;
-    while (L < 69.7) {
+    while (L < PS.LTOT - 0.25) {
       const head = A.smooth(50, 57, L);
       const pitch = lerp(0.47, 0.25, head) * (L < 5 ? lerp(0.6, 1, L / 5) : 1);
       const C = Math.PI * (PS.fRW(L) + 0.5 * (PS.fRF(L) + PS.fRB(L)));
