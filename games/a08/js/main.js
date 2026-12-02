@@ -283,8 +283,10 @@
     }
   }
 
+  let quality = num('q', 1), last = 0, frames = 0, slow = 0, fast = 0, lost = false;
+
   // ---------------- input ----------------
-  const ptr = { down: false, id: null, x: 0, y: 0, sx: 0, sy: 0, moved: 0, t0: 0, mode: null };
+  const ptr = { down: false, id: null, x: 0, y: 0, sx: 0, sy: 0, moved: 0, t0: 0, lastT: 0, mode: null };
   A8.ptr = ptr;
   function hitGlider(x, y) {
     if (glider.mode === 'glide') return null;
@@ -298,7 +300,13 @@
     return best;
   }
   function onDown(e) {
-    if (ptr.down) return;
+    if (ptr.down) {
+      // a second finger: ignore it while the first is busy, but let it take over from a hand that is just resting
+      if (time - ptr.lastT < 0.45) return;
+      if (ptr.mode === 'care' && A8.care) A8.care.up(ptr.x, ptr.y);
+      ptr.down = false;
+    }
+    ptr.lastT = time;
     ptr.down = true; ptr.id = e.pointerId; ptr.x = ptr.sx = e.clientX; ptr.y = ptr.sy = e.clientY; ptr.moved = 0; ptr.t0 = time; ptr.mode = null;
     if (A8.audio) A8.audio.unlock();
     if (D.phase === 'intro') { D.t = 99; return; }
@@ -309,7 +317,9 @@
   }
   function onMove(e) {
     if (!ptr.down || e.pointerId !== ptr.id) return;
-    ptr.moved += Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y);
+    const mv = Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y);
+    if (mv > 1.5) ptr.lastT = time;
+    ptr.moved += mv;
     ptr.x = e.clientX; ptr.y = e.clientY;
     if (ptr.mode === 'care' && A8.care) A8.care.move(e.clientX, e.clientY);
   }
@@ -335,6 +345,10 @@
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // if the tablet takes the graphics context away (app switch, memory pressure), simply start afresh
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  document.addEventListener('visibilitychange', () => { last = 0; if (A8.audio) A8.audio.hush(document.hidden); });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
@@ -372,7 +386,7 @@
     if (A8.fx) A8.fx.draw(fr);
   }
 
-  let quality = num('q', 1), last = 0, frames = 0, slow = 0, fast = 0;
+
   const ff = num('ff', 0);
   if (qs.get('phase') === 'care') { D.t = 99; }
   camUpdate(0.016, true);
@@ -382,6 +396,7 @@
     const dtRaw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
     const dt = Math.min(dtRaw, 1 / 20);
+    if (lost) { requestAnimationFrame(frame); return; }
     if (!freeze) step(dt);
     render();
     frames++; window.__frames = frames;

@@ -71,6 +71,10 @@
         if (ctx.state === 'suspended') ctx.resume();
       } catch (e) { ctx = null; }
     },
+    hush(on) {
+      if (!ctx) return;
+      try { if (on) ctx.suspend(); else ctx.resume(); } catch (e) { /* ignore */ }
+    },
     // paws landing on bark + the limb's leaves shivering
     land(k) {
       if (!ctx) return; const t = ctx.currentTime;

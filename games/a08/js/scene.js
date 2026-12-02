@@ -10,7 +10,7 @@
   const W = (A8.W = {
     camPos: [0, 8, 78],
     groundY: -420,
-    moonDir: V.norm([Math.sin(0.200) * Math.cos(0.125), Math.sin(0.125), -Math.cos(0.200) * Math.cos(0.125)]),
+    moonDir: V.norm([Math.sin(0.237) * Math.cos(0.125), Math.sin(0.125), -Math.cos(0.237) * Math.cos(0.125)]),
     craneY: 34,   // the viewer rises a little to follow the glider out over the garden
     lampPos: [-70, 85, 150],
     farTree: { x: 230, z: -880 },
@@ -212,12 +212,14 @@ void main(){
   float seam = (1.0-smoothstep(0.0,0.018,abs(n1-0.48))) + (1.0-smoothstep(0.0,0.014,abs(n2-0.515)))*0.7;
   base = mix(base, cD, clamp(seam,0.0,1.0)*0.5);
   base *= 0.86 + 0.28*n3;
-  float fib = vnoise(vec3(dot(vOP,T)*0.5, q.y*13.0, q.z*13.0)*uBarkS/uBarkS);
-  base *= 0.88 + 0.24*fib;
+  // fine fibres and rain streaks run along the wood, whichever way it grows (close-up detail only)
+  float al = dot(vOP,T); vec3 pp = vOP - T*al; float fibK = step(0.45, uNear);
+  float fib = vnoise(T*(al*0.5) + pp*13.0*uBarkS);
+  base *= 1.0 + (0.24*fib - 0.12)*fibK;
   float speck = smoothstep(0.78,0.86,vnoise(q*9.0));
   base = mix(base, cD, speck*0.45);
-  float streak = smoothstep(0.62,0.7, vnoise(vec3(dot(vOP,T)*0.05, q.y*2.2, q.z*2.2)*1.3));
-  base *= 1.0 - streak*0.22;
+  float streak = smoothstep(0.62,0.7, vnoise((T*(al*0.05) + pp*2.2*uBarkS)*1.3));
+  base *= 1.0 - streak*0.22*fibK;
   // tiny height steps where bark has peeled
   float e = 0.35/uBarkS;
   vec3 B = normalize(cross(N,T));

@@ -278,19 +278,20 @@
     }
     if (!active && !this.eat) { glider.reach.p = null; }
 
-    // --- wordless hint: the food wiggles and a pale fingertip shows the way
+    // --- wordless hint: a little hand touches a piece of fruit and carries it up to the glider, over and over
     this.idle = active ? 0 : this.idle + dt;
-    const wantHint = !active && foods.left() > 0 && A8.game.D.phase === 'care' && this.idle > (this.fed ? 16 : 5.5) && this.idle < (this.fed ? 26 : 30);
+    const wantHint = !active && foods.left() > 0 && A8.game.D.phase === 'care' && this.idle > (this.fed ? 14 : 5) && this.idle < (this.fed ? 26 : 32);
     if (fx) {
       fx.hint.want = wantHint;
       if (wantHint) {
-        const it = foods.items.find((i) => i.state === 'dish');
+        if (!this.hintIt || this.hintIt.state !== 'dish') this.hintIt = foods.items.find((i) => i.state === 'dish');
+        const it = this.hintIt;
         if (it) {
-          fx.hint.from = it.p.slice(); fx.hint.to = V.add(mouth, [0, -1.5, 1.5]);
-          const cyc = (fx.hint.t % 2.6) / 2.6;
-          if (cyc < 0.15) it.wob = 1;
+          fx.hint.from = V.add(it.p, [0, it.kd.r * 0.5, 0.4]); fx.hint.to = V.add(mouth, [0, -1.2, 1.5]);
+          const cyc = fx.hintPhase();
+          if (cyc > 0.1 && cyc < 0.24) it.wob = 1;
         }
-      }
+      } else if (fx.hint.on < 0.02) this.hintIt = null;
     }
     return active;
   };
