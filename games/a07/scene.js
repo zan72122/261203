@@ -24,32 +24,37 @@
     '  vec3 an = abs(N);',
     '  float steep = smoothstep(0.45, 0.75, 1.0 - an.y);',
     '  vec2 uvA = P.xz; vec2 uvB = an.x > an.z ? P.zy : P.xy;',
-    '  vec4 n1 = mix(texture2D(uNoise, uvA * 0.9), texture2D(uNoise, uvB * 0.9), steep);',
-    '  vec4 n2 = mix(texture2D(uNoise, uvA * 4.3), texture2D(uNoise, uvB * 4.3), steep);',
-    '  vec4 n3 = mix(texture2D(uNoise, uvA * 19.0), texture2D(uNoise, uvB * 19.0), steep);',
+    '  vec2 wpA = (texture2D(uNoise, uvA * 0.171 + 0.31).rg - 0.5) * 0.5, wpB = (texture2D(uNoise, uvB * 0.171 + 0.31).rg - 0.5) * 0.5;',
+    '  vec4 n1 = mix(texture2D(uNoise, uvA * 0.283 + wpA), texture2D(uNoise, uvB * 0.283 + wpB), steep);',
+    '  vec4 n2 = mix(texture2D(uNoise, uvA * 1.37 + wpA * 0.7 + 0.37), texture2D(uNoise, uvB * 1.37 + wpB * 0.7 + 0.37), steep);',
+    '  vec4 n3 = mix(texture2D(uNoise, uvA * 7.3 + n1.rg * 0.2), texture2D(uNoise, uvB * 7.3 + n1.rg * 0.2), steep);',
+    '  vec4 n4 = mix(texture2D(uNoise, uvA * 31.0), texture2D(uNoise, uvB * 31.0), steep);',
     '  float sandK = vMat.x, pebK = vMat.y, ao = vMat.z;',
     // moulded rockwork: layered strata, pitted, slightly warm grey
-    '  float strata = sin(P.y * 34.0 + n1.r * 11.0 + P.x * 3.0) * 0.5 + 0.5;',
-    '  vec3 rock = mix(vec3(0.150, 0.132, 0.112), vec3(0.330, 0.292, 0.245), n1.g * 0.65 + n2.r * 0.35);',
-    '  rock *= mix(0.86, 1.06, strata) * (0.80 + 0.40 * n3.b);',
-    '  float crev = smoothstep(0.42, 0.30, n2.g);',
-    '  rock *= 1.0 - 0.45 * crev;',
+    '  float strata = sin(P.y * 26.0 + n1.r * 9.0 + n2.g * 4.0 + P.x * 2.0) * 0.5 + 0.5;',
+    '  vec3 rock = mix(vec3(0.135, 0.118, 0.100), vec3(0.300, 0.262, 0.215), smoothstep(0.25, 0.75, n1.g * 0.5 + n2.r * 0.35 + n3.g * 0.15));',
+    '  rock = mix(rock, rock * vec3(1.12, 0.98, 0.82), smoothstep(0.45, 0.7, n2.a));',
+    '  rock *= mix(0.90, 1.05, strata) * (0.86 + 0.28 * n3.b) * (0.90 + 0.20 * n4.r);',
+    '  float crack = smoothstep(0.022, 0.004, abs(n2.b - 0.5)) * smoothstep(0.45, 0.7, n1.a);',
+    '  rock *= 1.0 - 0.28 * crack;',
     // algae film near the water + faint moss on shaded rock
     '  float alg = smoothstep(0.16, 0.0, abs(P.y - 0.01)) * (0.4 + 0.6 * n2.b) * (1.0 - sandK * 0.6);',
-    '  rock = mix(rock, vec3(0.105, 0.135, 0.070), alg * 0.55 + smoothstep(0.6, 0.85, n1.b) * 0.25 * (1.0 - steep * 0.5));',
+    '  rock = mix(rock, vec3(0.105, 0.135, 0.070), alg * 0.55 + smoothstep(0.58, 0.8, n1.b) * 0.22 * (1.0 - steep * 0.5));',
     // sand: fine grains, darker damp patches
-    '  vec3 sand = mix(vec3(0.38, 0.305, 0.215), vec3(0.56, 0.475, 0.355), n2.b * 0.6 + n1.a * 0.4);',
-    '  sand *= 0.78 + 0.44 * n3.a;',
-    '  sand *= mix(1.0, 0.72, smoothstep(0.55, 0.75, n1.r) * 0.6);',
+    '  vec3 sand = mix(vec3(0.36, 0.290, 0.205), vec3(0.54, 0.455, 0.340), n2.b * 0.5 + n1.a * 0.3 + n3.r * 0.2);',
+    '  sand *= (0.80 + 0.40 * n4.a) * (0.92 + 0.16 * n3.a);',
+    '  sand *= mix(1.0, 0.80, smoothstep(0.5, 0.7, n2.r));',
+    '  float grit = smoothstep(0.80, 0.90, n4.g) * smoothstep(0.4, 0.6, n3.b);',
+    '  sand = mix(sand, vec3(0.20, 0.17, 0.14), grit * 0.6);',
     // pool floor: river pebbles from a voronoi field
     '  vec4 pb = texture2D(uPeb, P.xz * 2.6 + n1.rg * 0.05);',
     '  vec3 peb = mix(vec3(0.20, 0.19, 0.17), vec3(0.50, 0.47, 0.42), pb.b) * mix(vec3(1.0, 0.92, 0.80), vec3(0.85, 0.95, 1.0), fract(pb.b * 7.31));',
     '  float gap = smoothstep(0.62, 0.98, pb.a);',
-    '  peb *= (1.0 - 0.75 * gap) * (0.85 + 0.3 * n3.r);',
+    '  peb *= (1.0 - 0.75 * gap) * (0.85 + 0.3 * n4.r);',
     '  vec3 alb = mix(rock, sand, sandK);',
     '  alb = mix(alb, peb, pebK);',
     // normal detail
-    '  vec3 nd = vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.9 + vec3(n3.r - 0.5, 0.0, n3.g - 0.5) * 0.7;',
+    '  vec3 nd = vec3(n3.r - 0.5, 0.0, n3.g - 0.5) * 0.9 + vec3(n4.r - 0.5, 0.0, n4.g - 0.5) * 0.7;',
     '  nd *= mix(1.0, 0.45, sandK);',
     '  vec2 pg = (pb.rg - 0.5) * 2.0;',
     '  nd += vec3(-pg.x, 0.0, -pg.y) * pebK * 1.6 * smoothstep(0.1, 0.9, pb.a);',
@@ -57,18 +62,20 @@
     // dampness: shoreline + where the otter dripped
     '  float wetK = smoothstep(0.035, 0.0, P.y) * step(uWater.y - 0.3, P.x);',
     '  float dsp = distance(P.xz, uWetSpot.xy);',
-    '  wetK = max(wetK, smoothstep(uWetSpot.z, uWetSpot.z * 0.35, dsp) * uWetSpot.w * (0.55 + 0.45 * n2.a));',
+    '  wetK = max(wetK, smoothstep(uWetSpot.z, uWetSpot.z * 0.35, dsp) * uWetSpot.w * (0.55 + 0.45 * n3.a));',
     '  float uw = underwater(P);',
     '  wetK = max(wetK, uw);',
     '  alb *= mix(1.0, 0.52, wetK);',
     '  vec3 Vv = normalize(uCam - P);',
     '  vec3 keyC = keyLight(P);',
     '  float sh = shadowAt(P + vN * 0.004, 0.0035);',
+    '  sh = mix(sh, 1.0, uw * 0.45);',
     '  float NL = max(dot(N, uSun), 0.0);',
     '  vec3 amb = mix(uGndC, uSkyC, N.y * 0.5 + 0.5) * ao;',
     '  vec3 col = alb * (amb + keyC * NL * sh * (0.55 + 0.45 * ao));',
     '  vec3 Hh = normalize(uSun + Vv);',
     '  col += keyC * pow(max(dot(N, Hh), 0.0), 40.0) * 0.35 * wetK * sh * (1.0 - uw);',
+    '  col *= mix(1.0, 0.42, smoothstep(0.45, 1.5, P.y)) * mix(0.72, 1.0, smoothstep(-1.25, -0.35, P.z));',
     '  col = waterFog(col, P);',
     '  gl_FragColor = vec4(tone(col), 1.0);',
     '}'
@@ -131,11 +138,26 @@
     '  } else if (kind < 4.5) {',    // little silver fish
     '    float irid = 0.5 + 0.5 * sin(vL.x * 46.0 + N.y * 5.0);',
     '    alb = vC * mix(vec3(0.92, 1.0, 1.06), vec3(1.06, 0.98, 0.90), irid) * (0.9 + 0.2 * n2.r);',
-    '    float ed = length(vec2(vL.x - 0.405, vL.y - 0.018));',
-    '    alb = mix(alb, vec3(0.9, 0.9, 0.85), smoothstep(0.050, 0.040, ed));',
-    '    alb = mix(alb, vec3(0.02), smoothstep(0.030, 0.022, ed));',
+    '    float ed = length(vec2(vL.x - 0.400, vL.y - 0.022));',
+    '    alb = mix(alb, vec3(0.95, 0.93, 0.85), smoothstep(0.034, 0.028, ed));',
+    '    alb = mix(alb, vec3(0.015), smoothstep(0.021, 0.016, ed));',
+    '    alb *= 1.0 - 0.25 * smoothstep(0.012, 0.004, abs(vL.x - 0.33 + vL.y * vL.y * 2.0)) * step(abs(vL.y), 0.08);',
     '    if (cut) { alb = vec3(0.86, 0.64, 0.58) * (0.9 + 0.2 * n2.g); spec = 0.05; }',
-    '    else { vec3 R4 = reflect(-Vv, N); extra = uSkyC * alb * smoothstep(-0.2, 0.8, R4.y) * 0.9; }',
+    '    else { vec3 R4 = reflect(-Vv, N); extra = uSkyC * alb * smoothstep(-0.2, 0.8, R4.y) * 0.45; }',
+    '  } else if (kind > 5.5) {',    // front wall: vertical boards with a cap rail
+    '    float bx = vL.x * 9.0; float bid = floor(bx); float bf = fract(bx);',
+    '    float tone1 = fract(sin(bid * 12.9898) * 43758.5453);',
+    '    vec4 g1 = texture2D(uNoise, vec2(vL.x * 6.0 + tone1 * 3.0, vL.y * 0.55 + tone1));',
+    '    vec4 g2 = texture2D(uNoise, vec2(vL.x * 31.0, vL.y * 2.1 + tone1 * 5.0));',
+    '    float grain = sin((vL.x * 9.0 + g1.r * 0.9) * 26.0) * 0.5 + 0.5;',
+    '    alb = mix(vec3(0.150, 0.095, 0.058), vec3(0.270, 0.180, 0.110), tone1 * 0.6 + g1.g * 0.4);',
+    '    alb *= 0.80 + 0.20 * grain + 0.25 * (g2.r - 0.5);',
+    '    float gap = smoothstep(0.035, 0.0, min(bf, 1.0 - bf));',
+    '    alb *= 1.0 - 0.75 * gap;',
+    '    float rail = step(-0.045, vL.y);',
+    '    alb = mix(alb, vec3(0.215, 0.140, 0.085) * (0.8 + 0.4 * g2.g), rail);',
+    '    N = normalize(N + vec3((bf - 0.5) * -0.5 * gap, (g2.g - 0.5) * 0.3, 0.0));',
+    '    alb *= 0.55 + 0.45 * smoothstep(-0.75, 0.0, vL.y);',
     '  } else {',                    // brushed steel (bucket)
     '    vec3 R = reflect(-Vv, N);',
     '    float streak = texture2D(uNoise, vec2(vL.y * 3.0, atan(vL.x, vL.z) * 6.0)).r;',
@@ -307,14 +329,15 @@
     var colIn = [0.16, 0.50, 0.62], colOut = [0.11, 0.36, 0.46];
     // inner trough (faces up) and outer shell
     var R = W.SLIDE_R;
+    var A0 = Math.PI * 0.5 + 0.62, A1 = Math.PI * 1.5 + 0.30;   // near wall low, far wall high
     // parallel-transport frame starts with n = up; arc measured from n toward binormal. The trough is the lower half.
-    mb.tube(pts, R, 18, function () { return colIn; }, Math.PI * 0.5 - 0.15, Math.PI * 1.5 + 0.15);
+    mb.tube(pts, R, 18, function () { return colIn; }, A0, A1);
     // flip normals inward for the trough
     for (i = 0; i < mb.nrm.length; i++) mb.nrm[i] = -mb.nrm[i];
     var start = mb.pos.length / 3;
-    mb.tube(pts, R + 0.007, 18, function () { return colOut; }, Math.PI * 0.5 - 0.15, Math.PI * 1.5 + 0.15);
+    mb.tube(pts, R + 0.007, 18, function () { return colOut; }, A0, A1);
     // rolled lips
-    [Math.PI * 0.5 - 0.15, Math.PI * 1.5 + 0.15].forEach(function (a) {
+    [A0, A1].forEach(function (a) {
       var lp = [], prevN = null;
       for (var q = 0; q <= N; q++) {
         var t = V.norm(V.sub(pts[Math.min(N, q + 1)], pts[Math.max(0, q - 1)]));
@@ -395,8 +418,9 @@
         var p = [x, cy * r * 1.25, cz * r * 0.62];
         var n = V.norm([-(prof(Math.min(1, u + 0.02)) - prof(Math.max(0, u - 0.02))) * 12, cy / 1.25, cz / 0.62]);
         // colour: dark olive back, silver flank with a bright stripe, white belly
-        var c = cy > 0.45 ? [0.20, 0.25, 0.20] : (cy > 0.05 ? [0.78, 0.82, 0.86] : [0.90, 0.90, 0.88]);
-        if (cy > 0.2 && cy <= 0.45) c = [0.55, 0.62, 0.62];
+        var bk = A.smooth(0.25, 0.8, cy);
+        var c = [A.mix(0.84, 0.16, bk), A.mix(0.88, 0.25, bk), A.mix(0.92, 0.33, bk)];
+        if (cy < -0.3) c = [0.95, 0.95, 0.93];
         mb.v(p, n, c);
       }
     }
@@ -405,7 +429,7 @@
       mb.quad(q, q + RING + 1, q + RING + 2, q + 1);
     }
     // tail fin (two-sided thin fan)
-    var b = mb.pos.length / 3, tx = -0.36, fc = [0.50, 0.55, 0.50];
+    var b = mb.pos.length / 3, tx = -0.36, fc = [0.62, 0.68, 0.70];
     mb.v([tx, 0, 0], [0, 0, 1], fc); mb.v([tx - 0.15, 0.15, 0], [0, 0, 1], fc); mb.v([tx - 0.085, 0, 0], [0, 0, 1], fc); mb.v([tx - 0.15, -0.15, 0], [0, 0, 1], fc);
     mb.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     // dorsal fin
@@ -444,6 +468,22 @@
     return mb.mesh();
   }
 
+  // the visitor-side wall under the land half of the window: boards + cap rail
+  function facadeMesh() {
+    var mb = new MB(), c = [1, 1, 1];
+    var x0 = -3.2, x1 = 0.055, yT = 0.060, yB = W.FLOOR_Y - 0.12, z = W.GLASS_Z + 0.035;
+    function q(a, b, cc, d, n) { var i0 = mb.v(a, n, c), i1 = mb.v(b, n, c), i2 = mb.v(cc, n, c), i3 = mb.v(d, n, c); mb.quad(i0, i1, i2, i3); }
+    // local coords = world shifted so that y = 0 is the top of the rail
+    q([x0, yB - yT, z], [x1, yB - yT, z], [x1, -0.045, z], [x0, -0.045, z], [0, 0, 1]);                       // boards
+    q([x0, -0.045, z + 0.018], [x1 + 0.012, -0.045, z + 0.018], [x1 + 0.012, 0, z + 0.018], [x0, 0, z + 0.018], [0, 0, 1]);   // rail front
+    q([x0, 0, z + 0.018], [x1 + 0.012, 0, z + 0.018], [x1 + 0.012, 0, z - 0.04], [x0, 0, z - 0.04], [0, 1, 0]);               // rail top
+    q([x0, -0.045, z], [x1 + 0.012, -0.045, z], [x1 + 0.012, -0.045, z + 0.018], [x0, -0.045, z + 0.018], [0, -1, 0]);        // rail underside
+    q([x1, yB - yT, z], [x1, yB - yT, z - 0.04], [x1, -0.045, z - 0.04], [x1, -0.045, z], [1, 0, 0]);         // end of the wall
+    q([x1 + 0.012, -0.045, z + 0.018], [x1 + 0.012, -0.045, z - 0.04], [x1 + 0.012, 0, z - 0.04], [x1 + 0.012, 0, z + 0.018], [1, 0, 0]);
+    S.facadeM = M.trans(0, yT, 0);
+    return mb.mesh();
+  }
+
   S.init = function () {
     gl = G.gl;
     S.pTerr = G.program('terrain', TERR_VS, TERR_FS, ['aPos', 'aNrm', 'aMat']);
@@ -459,6 +499,7 @@
     S.fish = fishMesh();
     S.bucket = bucketMesh();
     S.sill = sillMesh();
+    S.facade = facadeMesh();
     // pebble voronoi texture (centre vector + id + edge)
     S.texPeb = (function () {
       var Sz = 256, K = 14, rnd = A.RNG(61), px = [], py = [], r1 = [];
@@ -510,6 +551,8 @@
     G.draw(p, S.log);
     S.setProp(F, S.identity, 1, 0.12, 20, 1.3, [1, 1, 1, -1]);
     G.draw(p, S.sill);
+    S.setProp(F, S.facadeM, 6, 0.10, 18, 1.0, [1, 1, 1, -1]);
+    G.draw(p, S.facade);
     S.setProp(F, S.identity, 3, 0.12, 24, 6.0, [1, 1, 1, 1], [0.05, 1.6, 0.0, 0.1]);
     G.draw(p, S.plants);
     gl.enable(gl.CULL_FACE);

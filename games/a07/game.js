@@ -44,7 +44,11 @@
   var P = Game.prototype;
 
   // ---------------- sequences ----------------
-  P.setSeq = function (name, steps) { this.seq = { steps: steps, i: 0, t: 0 }; this.seqName = name; };
+  P.setSeq = function (name, steps) {
+    // whatever was in the hands gets dropped when the otter changes its mind
+    this.pebbles.forEach(function (pb) { if (pb.held) { pb.held = false; pb.v = [0, 0.2, 0.15]; } });
+    this.seq = { steps: steps, i: 0, t: 0 }; this.seqName = name;
+  };
   function wait(sec) { return function (dt, g, s) { return s.t >= sec; }; }
   function call(fn) { return function (dt, g) { fn.call(g); return true; }; }
   function until(pred) { return function (dt, g, s) { return pred.call(g, s); }; }
@@ -149,10 +153,10 @@
         pts.push({ p: [s0[0] - 0.02, s0[1] + 0.09, s0[2] + 0.01], v: 0.55, turn: 7, r: 0.05 });
         for (i = 1; i <= 12; i++) {
           var u = i / 12, sp = W.slideAt(u);
-          pts.push({ p: [sp[0], sp[1] - W.SLIDE_R + 0.062, sp[2]], v: 0.7 + 2.3 * u, turn: 14, r: 0.07 });
+          pts.push({ p: [sp[0], sp[1] - W.SLIDE_R + 0.062, sp[2]], v: 0.55 + 1.75 * u, turn: 14, r: 0.07 });
         }
         var e = W.slideAt(1), e2 = W.slideAt(0.96), d = V.norm(V.sub(e, e2));
-        pts.push({ p: [e[0] + d[0] * 0.26, -0.06, e[2] + d[2] * 0.26], v: 2.5, turn: 9, r: 0.09, on: function () { g.splashAt([e[0] + d[0] * 0.24, 0, e[2] + d[2] * 0.24], 2.4); } });
+        pts.push({ p: [e[0] + d[0] * 0.26, -0.06, e[2] + d[2] * 0.26], v: 2.3, turn: 9, r: 0.09, on: function () { g.splashAt([e[0] + d[0] * 0.24, 0, e[2] + d[2] * 0.24], 2.4); } });
         pts.push({ p: [1.02, -0.30, -0.02], v: 1.5, turn: 5, r: 0.12 });
         o.followPath(pts, null); o.path.tuck = true;
         g.seqName = 'slide'; Snd('slide');
@@ -192,7 +196,7 @@
   P.splashAt = function (p, power) {
     FX.splash(p, power); Snd('splash', power);
     // the biggest splashes throw a few beads onto the acrylic
-    if (power > 1.8) for (var i = 0; i < 7; i++) FX.glassDrop(p[0] + (Math.random() - 0.5) * 0.9, 0.05 + Math.random() * 0.45, 0.006 + Math.random() * 0.01);
+    if (power > 1.8) for (var i = 0; i < 7; i++) FX.glassDrop(p[0] + (Math.random() - 0.5) * 0.9, 0.05 + Math.random() * 0.45, 0.003 + Math.random() * 0.004);
   };
   P.seqExit = function () {
     var g = this, o = g.o;
@@ -229,7 +233,7 @@
           var k = o.shake.t / o.shake.dur;
           o.wet = Math.min(o.wet, A.mix(1.0, 0.10, A.smooth(0.15, 0.95, k)));
           // water whips off tangentially all along the body
-          var n = Math.floor(5 * amp + Math.random());
+          var n = Math.floor(7 * amp + Math.random());
           for (var i = 0; i < n; i++) {
             var ni = Math.floor(Math.random() * 8), c = o.nodes[ni];
             var ax = V.norm(V.sub(o.nodes[Math.min(7, ni + 1)], o.nodes[Math.max(0, ni - 1)]));
@@ -237,13 +241,13 @@
             var rad = V.rot(V.orth([0, 1, 0], ax), ax, a);
             var sp = 1.0 + Math.random() * 1.9;
             var vel = V.add(V.scale(rad, sp), [0, 0.5, 0]);
-            FX.drop(V.addS(c, rad, 0.06), vel, 0.004 + Math.random() * 0.009);
+            FX.drop(V.addS(c, rad, 0.06), vel, 0.0025 + Math.random() * 0.0055);
           }
           // and a good many land on the glass in front of us
           g.shakeGlass += amp * 0.9;
           while (g.shakeGlass > 1) {
             g.shakeGlass -= 1;
-            FX.glassDrop(o.nodes[4][0] + (Math.random() - 0.5) * 1.1, o.nodes[4][1] + (Math.random() - 0.35) * 0.6, 0.005 + Math.random() * Math.random() * 0.017);
+            FX.glassDrop(o.nodes[4][0] + (Math.random() - 0.5) * 1.1, o.nodes[4][1] + (Math.random() - 0.35) * 0.6, 0.0025 + Math.random() * Math.random() * 0.0065);
           }
           S.wetSpot = [o.root[0] + o.face()[0] * 0.13, o.root[1] + o.face()[2] * 0.13, 0.42, 1];
         }
@@ -504,10 +508,10 @@
           // the bitten end stays at the lips while the rest is fed upward by the hands
           var cutX = f.bite > 0 ? (0.5 - f.bite) : 0.5;
           f.p = A.dampV(f.p, V.addS(o.mouthPos, ax, -cutX * FISH_L + 0.004), 26, dt);
-          f.fwd = V.norm(A.dampV(f.fwd, ax, 16, dt)); f.up = V.scale(o.face(), -1);
+          f.fwd = V.norm(A.dampV(f.fwd, ax, 16, dt)); f.up = o.right();
         } else {
           f.p = A.dampV(f.p, g.holdPoint(), 26, dt);
-          f.fwd = V.norm(A.dampV(f.fwd, V.norm(V.add(ax, V.scale(o.right(), 0.4))), 12, dt)); f.up = V.scale(o.face(), -1);
+          f.fwd = V.norm(A.dampV(f.fwd, V.norm(V.add(ax, V.scale(o.right(), 0.4))), 12, dt)); f.up = V.add(o.right(), [0, -0.4, 0]);
         }
       } else if (f.state === 'gone') { g.fishes.splice(i, 1); }
     }
@@ -564,16 +568,23 @@
   // ---------------- camera framing ----------------
   P.frameCam = function (dt, snap) {
     var g = this, o = g.o, cam = g.cam;
-    var c, h;
-    if (g.where === 'water' || g.seqName === 'slide' || g.seqName === 'dive') {
-      var onSlide = g.seqName === 'slide' && o.mode !== 'path';
-      if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) { c = [-0.12, 0.22, -0.3]; h = 1.22; }
-      else { c = [A.clamp(o.nodes[4][0] * 0.55 + 0.32, 0.25, 0.95), -0.10, 0]; h = 1.05; }
+    var c, h, n = o.nodes;
+    var gy = W.groundY(o.root[0], o.root[1]);
+    if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
+      // the whole chute, top to splash
+      c = [-0.10, 0.24, -0.3]; h = 1.16;
+    } else if (g.where === 'water' || g.seqName === 'dive') {
+      c = [A.clamp(n[4][0] * 0.55 + 0.32, 0.25, 0.95), -0.12, 0]; h = 1.0;
+      if (o.tread.x > 0.5) { c = [n[5][0], -0.06, n[5][2]]; h = 0.62; }
+    } else if (g.seqName === 'eat') {
+      // close on the face and the busy hands
+      c = V.lerp(n[4], n[7], 0.5); h = 0.44;
+    } else if (g.seqName === 'pebble' && o.upr.x > 0.5) {
+      c = V.lerp(n[4], n[7], 0.35); h = 0.50;
     } else if (g.closeUp > 0 && !g.drag) {
-      c = [o.nodes[4][0] + 0.02, o.nodes[4][1] + 0.03 + o.upr.x * 0.03, o.nodes[4][2]]; h = 0.60 + o.upr.x * 0.06;
+      c = [o.root[0] + 0.01, gy + 0.245, o.root[1]]; h = 0.70;
     } else {
-      c = [A.clamp(o.root[0] * 0.8 - 0.02, -0.9, 0.0), 0.27, o.root[1]]; h = 0.86;
-      if (g.drag) { h = 0.92; }
+      c = [A.clamp(o.root[0] * 0.8 - 0.02, -0.9, 0.0), 0.285, o.root[1]]; h = 0.84;
     }
     cam.frame(c, h, snap);
   };
@@ -813,7 +824,7 @@
       var nx = (f.scr[0] / g.canvas.clientWidth) * 2 - 1, ny = 1 - (f.scr[1] / g.canvas.clientHeight) * 2;
       var fp = [nx * tf * asp * OV_D, ny * tf * OV_D + 0.03, -OV_D];
       var sw = Math.sin(g.t * 7) * 0.25;
-      var dm = fishMatrix(fp, [Math.sin(sw) * 0.5, 1, 0.2], [0, 0, 1], 0.2);
+      var dm = fishMatrix(fp, [Math.sin(sw) * 0.45, 1, 0.1], [-1, 0, 0.25], 0.17);
       S.setProp(F, dm, 4, 1.3, 70, 9.0, [1, 1, 1, -1]);
       G.draw(p, S.fish);
     }

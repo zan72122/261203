@@ -120,8 +120,9 @@
     '    float z = sqrt(1.0 - r2);',
     '    vec3 n = vec3(q.x, -q.y, z);',
     '    float sp = pow(max(dot(n, normalize(vec3(-0.4, 0.75, 0.55))), 0.0), 18.0);',
-    '    col = mix(vec3(0.10, 0.13, 0.13), vec3(0.62, 0.70, 0.72), smoothstep(-0.6, 0.9, n.y)) * (uSkyC * 2.2 + key * 0.25) + key * sp * 1.6;',
-    '    al = a * (0.55 + 0.45 * r2);',
+    '    float rim = smoothstep(0.35, 1.0, r2);',
+    '    col = mix(vec3(0.55, 0.62, 0.64), vec3(0.92, 0.97, 1.0), smoothstep(-0.9, 0.4, -n.y)) * (uSkyC * 1.5 + key * 0.42) + key * sp * 2.2;',
+    '    al = a * (0.16 + 0.5 * rim + sp);',
     '  } else if (kind < 1.5) {',    // bubble under water: bright ring, clear middle
     '    float ring = smoothstep(0.45, 0.95, r2);',
     '    float sp = smoothstep(0.25, 0.0, length(q - vec2(-0.35, -0.4)));',
@@ -145,16 +146,15 @@
   // drops sitting on the acrylic → normal/thickness buffer
   var DROP_VS = [
     'attribute vec2 aPos; attribute vec4 aPar;',   // corner, (cx, cy, rx, ry)
-    'varying vec2 vQ;',
-    'void main(){ vQ = aPos; gl_Position = vec4(aPar.xy + aPos * aPar.zw, 0.0, 1.0); }'
+    'varying vec2 vQ; varying float vR;',
+    'void main(){ vQ = aPos; vR = aPar.w * 0.5; gl_Position = vec4(aPar.xy + aPos * aPar.zw, 0.0, 1.0); }'
   ].join('\n');
   var DROP_FS = [
-    'varying vec2 vQ;',
+    'varying vec2 vQ; varying float vR;',
     'void main(){',
     '  float r2 = dot(vQ, vQ); if (r2 > 1.0) discard;',
-    '  float hgt = sqrt(1.0 - r2);',
     '  vec2 n = vQ * (0.35 + 0.65 * r2);',
-    '  gl_FragColor = vec4(n * 0.5 + 0.5, hgt, 1.0);',
+    '  gl_FragColor = vec4(n * 0.5 + 0.5, clamp(vR / 0.06, 0.0, 1.0), 1.0);',
     '}'
   ].join('\n');
 
@@ -171,10 +171,11 @@
     '    if (d.a > 0.02) {',
     '      vec2 n = (d.rg - 0.5) * 2.0;',
     // a drop is a small lens: it shows the scene behind it upside-down and shrunken
-    '      uv = uv - n * vec2(0.055, 0.075) * d.a;',
-    '      float sp = smoothstep(0.55, 0.9, dot(n, normalize(vec2(-0.5, 0.75)))) * d.a;',
-    '      add = vec3(0.9, 0.95, 1.0) * sp * 0.75;',
-    '      dark = smoothstep(0.2, 0.95, dot(n, vec2(0.3, -0.8))) * 0.35 * d.a + (1.0 - d.b) * 0.25 * d.a;',
+    '      float R = d.b * 0.06, nl = length(n);',
+    '      uv = uv - n * vec2(R / uPost.y, R) * 1.9;',
+    '      float sp = smoothstep(0.30, 0.0, length(n - vec2(-0.30, 0.42)));',
+    '      add = vec3(0.95, 0.98, 1.0) * sp * 0.85 + vec3(0.5, 0.55, 0.55) * smoothstep(0.35, 0.9, dot(n, vec2(0.25, -0.85))) * 0.35;',
+    '      dark = smoothstep(0.25, 0.95, dot(n, vec2(-0.2, 0.8))) * 0.30 + smoothstep(0.80, 1.0, nl) * 0.30;',
     '    }',
     '  }',
     '  vec3 c = texture2D(uScene, clamp(uv, 0.001, 0.999)).rgb;',
@@ -188,7 +189,7 @@
     '}'
   ].join('\n');
 
-  var MAXP = 1400, MAXD = 48;
+  var MAXP = 1400, MAXD = 90;
   FX.init = function () {
     gl = G.gl;
     FX.pWater = G.program('water', WATER_VS, WATER_FS, ['aPos']);
@@ -227,7 +228,7 @@
     for (i = 0; i < MAXD; i++) for (j = 0; j < 12; j++) FX.dq[i * 12 + j] = corners[j];
     FX.dmesh = G.mesh({ aPos: { data: FX.dq, size: 2 }, aPar: { data: FX.dpar, size: 4 } }, null, true);
     FX.drops = [];
-    FX.dropT = G.target(512, 384, false, { clamp: true });
+    FX.dropT = G.target(1024, 768, false, { clamp: true });
     FX.rip = new Float32Array(24); FX.ripI = 0;
     // motes drifting in the pool forever
     for (i = 0; i < 70; i++) FX.parts.push(mote(true));
@@ -247,7 +248,7 @@
     var n = Math.floor(26 * power) + 8, i;
     for (i = 0; i < n; i++) {
       var a = Math.random() * 6.283, sp = (0.3 + Math.random() * 1.5) * Math.sqrt(power), up = (0.9 + Math.random() * 1.7) * Math.sqrt(power);
-      FX.emit({ k: 0, p: [p[0] + Math.cos(a) * 0.03, 0.005, p[2] + Math.sin(a) * 0.03], v: [Math.cos(a) * sp * 0.5, up, Math.sin(a) * sp * 0.5], s: 0.006 + Math.random() * 0.012 * power, a: 0.9, life: 2.5, g: 1 });
+      FX.emit({ k: 0, p: [p[0] + Math.cos(a) * 0.03, 0.005, p[2] + Math.sin(a) * 0.03], v: [Math.cos(a) * sp * 0.5, up, Math.sin(a) * sp * 0.5], s: 0.0035 + Math.random() * 0.0065 * Math.min(power, 1.8), a: 0.95, life: 2.5, g: 1 });
     }
     for (i = 0; i < 8 * power + 3; i++) {
       FX.emit({ k: 2, p: [p[0] + (Math.random() - 0.5) * 0.1, 0.02, p[2] + (Math.random() - 0.5) * 0.1], v: [(Math.random() - 0.5) * 0.3, 0.3 + Math.random() * 0.5, (Math.random() - 0.5) * 0.3], s: 0.07 + Math.random() * 0.09 * power, a: 0.55, life: 0.5 + Math.random() * 0.4, fade: 1 });
@@ -284,7 +285,7 @@
         var gy = W.groundY(p.p[0], p.p[2]);
         if (p.p[2] > W.GLASS_Z - 0.01 && p.k === 0) {
           // hits the acrylic and stays there as a bead
-          if (p.glass !== false && Math.random() < 0.6) FX.glassDrop(p.p[0], p.p[1], p.s * (1.2 + Math.random() * 1.6));
+          if (p.glass !== false && Math.random() < 0.6) FX.glassDrop(p.p[0], p.p[1], Math.min(0.0075, p.s * (0.7 + Math.random() * 0.9)));
           p.life = -1;
         } else if (gy < 0 && p.p[1] < 0 && p.v[1] < 0) {
           if (p.s > 0.009 && Math.random() < 0.25) FX.ripple(p.p[0], p.p[2], 0.25);

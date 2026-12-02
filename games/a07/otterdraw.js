@@ -127,7 +127,7 @@
     '  float b = texture2D(uNoise, p * 0.31 - vec2(t * 0.09, -t * 0.05) + a * 0.25).g;',
     '  float c = 1.0 - abs(a + b - 1.0) * 3.2;',
     '  c = clamp(c, 0.0, 1.0);',
-    '  return c * c * c * 2.6;',
+    '  return c * c * c * 1.9;',
     '}',
     // light reaching a point: key (with caustics under water) — returns multiplier for the key light
     'float underwater(vec3 wp){ return (uWater.z > 0.5 && wp.y < 0.0 && wp.x > uWater.y - 0.02) ? 1.0 : 0.0; }',
@@ -221,7 +221,7 @@
   var FUR_FS = [
     A.GLSL_COMMON,
     'uniform sampler2D uStrand, uClump;',
-    'uniform float uShell, uWet, uSubmerged;',
+    'uniform float uShell, uWet, uSubmerged, uStep;',
     'uniform vec4 uFreq;',     // strand tiles/m for lod A, lod B, mix, clump tiles/m
     'uniform vec3 uNoseRest;',
     'varying vec3 vRest, vRN, vW, vN, vT;',
@@ -235,10 +235,13 @@
     '  float sr = 0.5, sr2 = 0.5, rel = 0.0, clumpEdge = 0.0;',
     '  if (h > 0.0) {',
     '    if (vFur.x < 0.0005 || naked > 0.5) discard;',
+    '    float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);',
+    '    h = max(h - jit * uStep, 0.004);',
+    '    float wetC = uWet * (1.0 - 0.9 * uSubmerged);',
     '    vec4 cl = texture2D(uClump, uv * uFreq.w);',
-    '    float ck = mix(0.10, 0.9, uWet) * pow(h, 0.8);',
+    '    float ck = mix(0.10, 0.88, wetC) * pow(h, 0.8);',
     '    float inv = 1.0 / (1.0 - ck);',
-    '    if (cl.a * inv > 1.0 + (1.0 - uWet) * 4.0) discard;',
+    '    if (cl.a * inv > 1.0 + (1.0 - wetC) * 4.0) discard;',
     '    clumpEdge = min(cl.a * inv, 1.0);',
     '    vec2 root = uv - (cl.rg - 0.5) * (0.5 / uFreq.w) * (inv - 1.0);',
     '    float fq = cl.b < uFreq.z ? uFreq.y : uFreq.x;',
@@ -277,7 +280,7 @@
     '  float TH = dot(T, Hh);',
     '  float sinTH = sqrt(max(0.0, 1.0 - TH * TH));',
     '  float gate = smoothstep(-0.25, 0.35, NL);',
-    '  float spec = pow(sinTH, mix(26.0, 90.0, uWet)) * mix(0.16, 1.1, uWet) + pow(sinTH, 7.0) * 0.07;',
+    '  float spec = pow(sinTH, mix(26.0, 120.0, uWet)) * mix(0.16, 0.62, uWet) + pow(sinTH, 7.0) * 0.07;',
     '  float occ = mix(0.22, 1.0, pow(h, 0.75));',
     '  occ *= mix(1.0, 0.72 + 0.28 * (1.0 - clumpEdge), uWet * step(0.001, h));',
     '  vec3 amb = mix(uGndC, uSkyC, N.y * 0.5 + 0.5);',
@@ -300,12 +303,12 @@
     '  } else {',
     '    float under = h > 0.0 ? 1.0 : 0.55;',     // base layer = dense underfur
     '    col = alb * under * (amb * occ + keyC * diff * sh * occ);',
-    '    col += keyC * spec * gate * sh * mix(vec3(0.75, 0.62, 0.48), vec3(1.0), uWet) * (0.25 + 0.75 * h) * (0.4 + 0.6 * pale + 0.5 * uWet);',
+    '    col += keyC * spec * gate * sh * mix(vec3(0.75, 0.62, 0.48), vec3(1.0, 0.93, 0.84), uWet) * (0.25 + 0.75 * h) * (0.4 + 0.6 * pale + 0.35 * uWet);',
     // back-light rim through the outer hairs
     '    col += (uSkyC * 0.6 + keyC * 0.35 * clamp(dot(-Vv, L) * 0.5 + 0.6, 0.0, 1.0)) * alb * fres * h * (2.2 - 1.2 * uWet);',
     // trapped air: silvery film when submerged
     '    float uw = underwater(vW) * uSubmerged;',
-    '    col = mix(col, col + vec3(0.30, 0.42, 0.44) * keyC * (fres * 1.4 + 0.10) * (0.5 + 0.5 * mott), uw * 0.75);',
+    '    col = mix(col, col * 0.8 + vec3(0.20, 0.27, 0.28) * uSunC * (fres * 0.85 + 0.035) * (0.5 + 0.5 * mott), uw);',
     '  }',
     '  col = waterFog(col, vW);',
     '  gl_FragColor = vec4(tone(col), 1.0);',
@@ -470,13 +473,14 @@
     // strand LOD: keep a strand cell ≈ 3.2 px on screen
     var pxPerM = F.pxPerM;
     var cell0 = 0.00042;                       // finest strand spacing (m)
-    var lod = Math.max(0, Math.log(3.2 / (cell0 * pxPerM)) / Math.LN2);
+    var lod = Math.max(0, Math.log(2.9 / (cell0 * pxPerM)) / Math.LN2);
     var l0 = Math.floor(lod), lf = lod - l0;
     var f0 = 1 / (32 * cell0 * Math.pow(2, l0));
     gl.uniform4f(u.uFreq, f0, f0 * 0.5, A.smooth(0.15, 0.85, lf), 1 / (8 * 0.006));
     G.tex(0, OD.texStrand, u.uStrand); G.tex(1, OD.texClump, u.uClump);
     G.bindMesh(p, OD.mesh);
     // outermost shells first so the dense inner layers fail the depth test early
+    gl.uniform1f(u.uStep, 1 / shells);
     gl.uniform1f(u.uShell, 0); G.drawMesh(OD.mesh);
     for (var i = shells; i >= 1; i--) {
       gl.uniform1f(u.uShell, i / shells);
@@ -509,8 +513,8 @@
     gl.uniformMatrix4fv(u.uHead, false, OD.headM);
     gl.uniform1f(u.uFan, st.fan || 0);
     gl.uniform1f(u.uWet, st.wet);
-    gl.uniform1f(u.uPx, Math.max(0.00022, 1.1 / F.pxPerM));
-    gl.uniform1f(u.uAlpha, 0.8);
+    gl.uniform1f(u.uPx, Math.max(0.00016, 0.62 / F.pxPerM));
+    gl.uniform1f(u.uAlpha, 0.62);
     G.draw(p, OD.whiskMesh);
   };
 })();
