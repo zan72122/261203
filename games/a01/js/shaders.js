@@ -201,7 +201,7 @@ void main(){
     vec3 H = normalize(L_KEY + V);
     float wrap = clamp((NL+0.4)/1.4, 0., 1.);
     c = alb*(C_KEY*wrap*sun*0.8 + hemi(N)) + pow(max(dot(N,H),0.0), 50.0)*sun*1.2;
-    c *= 1.0 - 0.55*smoothstep(0.55, 0.8, abs(v_aux.z))*smoothstep(-0.1,-0.5,v_aux.y)*step(0.2, v_aux.x);   // nostrils
+    c *= 1.0 - 0.55*smoothstep(0.55, 0.8, abs(v_aux.z))*(1.0 - smoothstep(-0.5,-0.1,v_aux.y))*step(0.2, v_aux.x);   // nostrils
   } else if (v_mat < 3.5) {     // claws: horn
     vec3 H = normalize(L_KEY + V);
     float wrap = clamp((NL+0.3)/1.3, 0., 1.);

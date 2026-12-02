@@ -22,7 +22,7 @@ const Rig = (() => {
     let q = qmul(qmul(qY(-Y[0]), qZ(A[0])), qX(pose.roll0 || 0));
     let p = pose.pel.slice();
     for (let i = 0; i < 5; i++) {
-      if (i > 0) { q = qmul(q, qmul(qY(-Y[i]), qZ(A[i] - A[i - 1]))); if (i === 4) q = qmul(q, qX(pose.rollH || 0)); }
+      if (i > 0) { q = qmul(q, qmul(qZ(A[i] - A[i - 1]), qY(-Y[i]))); if (i === 4) q = qmul(q, qX(pose.rollH || 0)); }
       P.push(add(lfPos, qrot(lfQ, p))); Q.push(qmul(lfQ, q));
       if (i < 4) p = add(p, qrot(q, [LEN[i], 0, 0]));
     }
