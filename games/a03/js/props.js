@@ -44,7 +44,7 @@
     '  vec3 Hh=normalize(uSunDir+Vv);',
     '  vec3 c=alb*(hemi(N)*0.9+uSunCol*nl*sh)+uSunCol*pow(max(dot(N,Hh),0.0),36.0)*0.22*sh;',
     '  c+=uSkyCol*pow(1.0-max(dot(N,Vv),0.0),3.0)*0.12;',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
   var DEPTH_FS = 'precision mediump float; void main(){ gl_FragColor=vec4(1.0); }';

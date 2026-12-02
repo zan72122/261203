@@ -24,9 +24,9 @@
     // やわらかい影（ポアソン12点＋画素ごとに回転）
     'float shadowSoft(vec3 wp,float bias,float rad,vec2 seed){',
     '  vec4 sp=uShVP*vec4(wp,1.0); vec3 s=sp.xyz*0.5+0.5; float z=s.z-bias; float a=hash21(seed)*6.2831; float r=0.0;',
-    '  for(int i=0;i<12;i++){ float fi=float(i); float rr=sqrt((fi+0.5)/12.0)*rad; float an=a+fi*2.39996;',
+    '  for(int i=0;i<8;i++){ float fi=float(i); float rr=sqrt((fi+0.5)/8.0)*rad; float an=a+fi*2.39996;',
     '    r+=step(z,texture2D(uShTex,s.xy+vec2(cos(an),sin(an))*rr*uShTexel).r); }',
-    '  return r/12.0; }',
+    '  return r/8.0; }',
     ''
   ].join('\n');
 
@@ -71,7 +71,7 @@
     '  vec3 T=normalize(D+2.0*bend*t);',
     // 指でなでると毛が寝て分かれる
     '  vec3 tp=pos-uTouch.xyz; float td=length(tp); float push=smoothstep(uTouch.w,uTouch.w*0.25,td)*t;',
-    '  pos+=(tp/max(td,0.001))*push*L*0.55-N*push*L*0.45;',
+    '  pos+=(tp/max(td,0.001))*push*L*0.4-N*push*L*0.38;',
     '  vec3 Vv=normalize(uCam-pos);',
     '  vec3 S=normalize(cross(T,Vv));',
     '  float cf=cheekF(aBi,aBw); float w=aPar.y*0.1*uFur.y*(1.0-0.92*t*t)*(1.0+cf*0.55);',
@@ -80,7 +80,8 @@
     '  vec3 tipc=pow(aTip.rgb,vec3(2.2)); vec3 rootc=pow(aRootC.rgb,vec3(2.2));',
     '  vec3 base=mix(rootc,tipc,smoothstep(0.02,0.5,t));',
     '  base=mix(base,base*vec3(0.34,0.27,0.24),aPar.z*smoothstep(0.6,0.98,t));',
-    '  float ao=mix(uFur2.z,1.0,smoothstep(0.0,0.75,t));',
+    '  base=mix(base,max(base,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
+    '  float ao=mix(mix(uFur2.z,1.0,clamp(cf*0.6,0.0,1.0)),1.0,smoothstep(0.0,0.75,t));',
     '  float TL=dot(T,uSunDir); float kd=sqrt(max(0.0,1.0-TL*TL));',
     '  float nl=dot(N,uSunDir); float wrap=clamp(nl*0.62+0.38,0.0,1.0);',
     '  float diff=mix(wrap,kd*smoothstep(-0.55,0.25,nl),0.42);',
@@ -107,7 +108,8 @@
     '  vec3 P=vec3(dot(r0,vec4(aPos,1.0)),dot(r1,vec4(aPos,1.0)),dot(r2,vec4(aPos,1.0)));',
     '  vec3 N=normalize(vec3(dot(r0.xyz,aNrm),dot(r1.xyz,aNrm),dot(r2.xyz,aNrm)));',
     '  P+=N*(cheekLump(aPos,aBi,aBw)+uInflate*aLen);',
-    '  vN=N; vW=P; vC=pow(aCol.rgb,vec3(2.2))*(1.0+cheekF(aBi,aBw)*0.9);',
+    '  float cf=cheekF(aBi,aBw); vC=pow(aCol.rgb,vec3(2.2))*(1.0+cf*0.5); vC=mix(vC,max(vC,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
+    '  vN=N; vW=P;',
     '  gl_Position=uVP*vec4(P,1.0);',
     '}'
   ].join('\n');
@@ -115,8 +117,9 @@
     'varying vec3 vN; varying vec3 vW; varying vec3 vC;',
     'void main(){',
     '  vec3 N=normalize(vN); float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
-    '  vec3 c=vC*(hemi(N)*0.62+uSunCol*nl*0.4);',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  float sh=mix(shadow4(vW+N*0.2+uSunDir*0.2,0.0025),1.0,0.2);',
+    '  vec3 c=vC*(hemi(N)*0.6+uSunCol*nl*0.5*sh);',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
   var DEPTH_FS = 'precision mediump float; void main(){ gl_FragColor=vec4(1.0); }';
@@ -146,7 +149,7 @@
     '  vec3 N=normalize(vN); vec3 Vv=normalize(uCam-vW);',
     '  float y=vL.y; float open=uLid.x; float hx=dot(vL,uEyeH);',
     // うれしいときは下まぶたが弓なりに上がる（∩ の形）
-    '  float hTop=0.5*(1.0-hx*hx)-0.2; float hBot=hTop-0.25;',
+    '  float hTop=0.5-1.25*hx*hx; float hBot=hTop-0.24;',
     '  float top=mix(mix(-0.1,1.02,open),hTop,uLid.y); float bot=mix(mix(-0.2,-1.02,open),hBot,uLid.y);',
     '  float e=min(top-y,y-bot);',  // >0 なら眼球が見える
     '  vec3 c;',
@@ -160,10 +163,10 @@
     '    float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
     // まぶた：まわりの毛になじむ細かい毛すじ。合わせ目は暗い線
     '    float st=sin(hx*46.0+sin(y*9.0)*2.0)*0.5+0.5; float st2=sin(hx*113.0+y*17.0)*0.5+0.5;',
-    '    vec3 lc=uLidCol*(0.62+0.3*st+0.18*st2);',
+    '    vec3 lc=uLidCol*(0.8+0.14*st+0.09*st2);',
     '    c=lc*(hemi(N)*0.8+uSunCol*nl*0.75)*mix(0.12,1.0,smoothstep(0.0,-0.13,e));',
     '  }',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
   // 鼻・手足・耳の地肌（うすいピンクの皮ふ）
@@ -197,7 +200,7 @@
     '  vec3 c=alb*(hemi(N)*0.9+uSunCol*wrap*sh+uRimCol*clamp(dot(N,uRimDir),0.0,1.0)*0.5)+extra;',
     '  c+=alb*vec3(0.5,0.12,0.08)*uSunCol*pow(1.0-max(dot(N,Vv),0.0),2.0)*0.25;', // 皮ふのやわらかい透け
     '  c+=uSunCol*pow(max(dot(N,Hh),0.0),40.0)*spec*sh;',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
 
@@ -417,7 +420,7 @@
     if (!depthOnly) {
       // 目
       prog = this.eyeProg; setCommon(gl, prog, env);
-      gl.uniform3fv(prog.u.uLidCol, [0.5, 0.22, 0.075]);
+      gl.uniform3fv(prog.u.uLidCol, [0.56, 0.3, 0.1]);
       gl.uniform3fv(prog.u.uWinDir, env.winDir);
       gl.bindVertexArray(this.sphere.vao);
       [1, -1].forEach(function (s) {

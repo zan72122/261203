@@ -350,7 +350,7 @@
       var c = coat(p, n, F); vcoat[i] = c;
       for (var k = 0; k < 4; k++) { bi[i * 4 + k] = w.i[k]; bw[i * 4 + k] = Math.round(w.w[k] * 255); }
       // 地肌（毛の奥）の色：根もと色を暗く
-      var sk = mix3(c.root, c.tip, 0.55);
+      var sk = mix3(c.root, c.tip, 0.78);
       col[i * 4] = sk[0] * 255; col[i * 4 + 1] = sk[1] * 255; col[i * 4 + 2] = sk[2] * 255; col[i * 4 + 3] = 255;
       flen[i] = c.len;
     }
@@ -380,6 +380,19 @@
       u8[o + 28] = rootc[0] * 255; u8[o + 29] = rootc[1] * 255; u8[o + 30] = rootc[2] * 255; u8[o + 31] = 255;
       for (var k = 0; k < 4; k++) { u8[o + 32 + k] = wi[k]; u8[o + 36 + k] = Math.round(ww[k] * 255); }
     }
+    var wAcc = new Float32Array(B.COUNT);
+    function blendW(wa, a, wb, b, wc, c) {
+      var k, j; for (k = 0; k < B.COUNT; k++) wAcc[k] = 0;
+      for (k = 0; k < 4; k++) { wAcc[wa.i[k]] += wa.w[k] * a; wAcc[wb.i[k]] += wb.w[k] * b; wAcc[wc.i[k]] += wc.w[k] * c; }
+      var oi = [0, 0, 0, 0], ow = [0, 0, 0, 0], sum = 0;
+      for (j = 0; j < 4; j++) {
+        var best = 0, bv = -1;
+        for (k = 0; k < B.COUNT; k++) if (wAcc[k] > bv) { bv = wAcc[k]; best = k; }
+        oi[j] = best; ow[j] = Math.max(0, bv); sum += ow[j]; wAcc[best] = -1;
+      }
+      if (sum > 0) for (j = 0; j < 4; j++) ow[j] /= sum;
+      return { i: oi, w: ow };
+    }
     for (var s = 0; s < N; s++) {
       var r = rng.next() * acc, lo = 0, hi = nt - 1;
       while (lo < hi) { var mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
@@ -392,8 +405,8 @@
       }
       Nn = V.norm(Nn);
       var ct = coat(P, Nn, F);
-      // 骨ウェイトは一番近い頂点のものを使う（十分なめらか）
-      var wsel = w0 > u ? (w0 > v ? vw[ia] : vw[ic]) : (u > v ? vw[ib] : vw[ic]);
+      // 骨ウェイトは三角形の3頂点から補間する（頬袋が大きくふくらんでも毛が束にならず、地肌にそって広がる）
+      var wsel = blendW(vw[ia], w0, vw[ib], u, vw[ic], v);
       var fl = flow(P, Nn, rng);
       var bt = V.cross(Nn, fl);
       var nz1 = H.noise3(P[0] * 1.5 + 20, P[1] * 1.5, P[2] * 1.5) - 0.5, nz2 = H.noise3(P[0] * 3.1, P[1] * 3.1 + 40, P[2] * 3.1) - 0.5;

@@ -293,7 +293,7 @@
   Game.prototype.bowlSession = function* () {
     var g = this, ham = this.ham;
     // 皿の奥側に立ち、こちらを向く
-    var ok = yield* this.walkTo(L.bowl[0] + 1.6, L.bowl[2] - 6.6, 0.8, 14, function () { return g.wantBreak(); });
+    var ok = yield* this.walkTo(L.bowl[0] + 1.6, L.bowl[2] - 7.1, 0.8, 14, function () { return g.wantBreak(); });
     if (!ok) return;
     yield* this.turnTo(Math.atan2(L.bowl[0] + 0.3 - ham.pos[0], L.bowl[2] - ham.pos[2]), 6);
     this.camMode = 'close';
@@ -624,7 +624,7 @@
       var F = preset(this.poseName === 'sit' || this.poseName === 'sitrest' || this.poseName === 'tall' ? 'sitrest' : 'flat');
       P.rootY = H.lerp(P.rootY, P.rootY - 0.45, pa);
       for (var i = 0; i < 3; i++) { P.pelvisS[i] = H.lerp(P.pelvisS[i], P.pelvisS[i] * [1.1, 0.85, 1.03][i], pa); P.bellyS[i] = H.lerp(P.bellyS[i], P.bellyS[i] * [1.14, 0.82, 1.04][i], pa); P.chestS[i] = H.lerp(P.chestS[i], P.chestS[i] * [1.1, 0.86, 1.0][i], pa); }
-      P.earL[0] = H.lerp(P.earL[0], 0.8, pa); P.earR[0] = H.lerp(P.earR[0], 0.8, pa);
+      P.earL[0] = H.lerp(P.earL[0], 0.42, pa); P.earR[0] = H.lerp(P.earR[0], 0.42, pa);
       P.happy = Math.max(P.happy, pa);
       P.headPitch += 0.1 * pa * Math.sin(t * 3);
     }
@@ -692,7 +692,7 @@
     P.headQ = Q.mul(this.headQ, Q.axis(1, 0, 0, this.nod));
     ham.pose = P;
     // 指の位置（毛が寝る）
-    if (this.pet && this.pet.hit) ham.touch = [this.pet.hit[0], this.pet.hit[1], this.pet.hit[2], 2.2]; else ham.touch = [0, -100, 0, 1];
+    if (this.pet && this.pet.hit) ham.touch = [this.pet.hit[0], this.pet.hit[1], this.pet.hit[2], 1.7]; else ham.touch = [0, -100, 0, 1];
     ham.solve();
   };
 
@@ -820,7 +820,19 @@
   Game.prototype.hint = function (t) {
     var el = this.hintEl || (this.hintEl = document.getElementById('hint')); if (!el) return;
     var show = (!this.everInput && t > 6) || (this.everInput && t - this.lastInput > 40);
-    if (show !== this.hintOn) { this.hintOn = show; el.className = show ? 'on' : ''; }
+    if (show !== this.hintOn) { this.hintOn = show; el.className = show ? 'on' : ''; this.hintXY = null; }
+    if (show) {
+      // 指先が、ハムスターの手前の床（皿や砂場でないところ）を指すように置く
+      var hp = this.ham.pos, x = H.clamp(hp[0] + 3.2, -14, 14), z = H.clamp(hp[2] + 6.0, -6, 11.5);
+      var dx = x - L.bowl[0], dz = z - L.bowl[2]; if (dx * dx + dz * dz < Math.pow(L.bowlR + 1.6, 2)) x = L.bowl[0] + L.bowlR + 2.2;
+      dx = x - L.sand[0]; dz = z - L.sand[2]; if (dx * dx + dz * dz < Math.pow(L.sandR + 1.3, 2)) x = L.sand[0] - L.sandR - 2.0;
+      var sp = H.worldToScreen([x, H.floorH(x, z) + 0.2, z]), W = window.innerWidth, Hh = window.innerHeight;
+      var bw = el.offsetWidth, bh = el.offsetHeight;
+      var sx = H.clamp(sp[0], W * 0.12, W * 0.88), sy = H.clamp(sp[1], Hh * 0.3, Hh * 0.84);
+      if (!this.hintXY) this.hintXY = [sx, sy];
+      this.hintXY[0] += (sx - this.hintXY[0]) * 0.08; this.hintXY[1] += (sy - this.hintXY[1]) * 0.08;
+      el.style.left = (this.hintXY[0] - bw * 34 / 120).toFixed(1) + 'px'; el.style.top = (this.hintXY[1] - bh * 38 / 150).toFixed(1) + 'px';
+    }
   };
   // 触った場所のほうを見る
   Game.prototype.poke = function (p) { this.look = [p[0], p[1] + 2, p[2]]; this.sniff = 1; };

@@ -44,7 +44,7 @@
     '  float diff=clamp(nl,0.0,1.0)+clamp(-nl,0.0,1.0)*0.28;', // 薄いので裏からも少し透ける
     '  vec3 c=alb*(hemi(N)*ao+uSunCol*diff*sh*mix(0.7,1.0,ao)+uRimCol*clamp(dot(N,uRimDir),0.0,1.0)*0.35*ao);',
     '  vec3 Hh=normalize(uSunDir+Vv); c+=uSunCol*pow(max(dot(N,Hh),0.0),18.0)*0.035*sh;',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
 
@@ -102,7 +102,7 @@
     '  vec3 Hh=normalize(uSunDir+Vv);',
     '  vec3 c=alb*(hemi(N)*aoK+uSunCol*nl*sh)+uSunCol*pow(max(dot(N,Hh),0.0),shin)*spec*sh+emis;',
     '  float fr=pow(1.0-max(dot(N,Vv),0.0),4.0); c+=uSkyCol*fr*spec*1.5;',
-    '  gl_FragColor=vec4(tone(c),cocOf(gl_FragCoord.z/gl_FragCoord.w));',
+    '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
     '}'
   ].join('\n');
   H.STAT_VS = STAT_VS;
