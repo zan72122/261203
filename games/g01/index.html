@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title></title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <!-- Pure icon-only visual depth indicator (no text, no numbers) -->
+  <div id="depth-strip" class="depth-strip" aria-hidden="true"></div>
+
+  <!-- Pure icon-only controls (zero text, zero labels, zero tooltips) -->
+  <div id="hud" class="hud">
+    <button id="btn-zoom-in" class="icon-btn hidden" type="button">
+      <svg viewBox="0 0 48 48" width="32" height="32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="21" cy="21" r="13"/>
+        <line x1="30.5" y1="30.5" x2="41" y2="41"/>
+        <!-- Tiny fractal cone icon inside lens (no plus sign, no characters) -->
+        <polygon points="21,12 14,25 28,25" fill="#7cb342" stroke="#3d6f2c" stroke-width="1.8"/>
+        <polygon points="21,15.5 17.5,22 24.5,22" fill="#dce775" stroke="none"/>
+      </svg>
+    </button>
+
+    <button id="btn-zoom-out" class="icon-btn hidden" type="button">
+      <svg viewBox="0 0 48 48" width="32" height="32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="21" cy="21" r="13"/>
+        <line x1="30.5" y1="30.5" x2="41" y2="41"/>
+        <!-- Expanding corners inside lens indicating step back -->
+        <polyline points="17,18 14,21 17,24"/>
+        <polyline points="25,18 28,21 25,24"/>
+      </svg>
+    </button>
+
+    <button id="btn-reset" class="icon-btn hidden" type="button">
+      <svg viewBox="0 0 48 48" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M36 22a13 13 0 1 0 2.5 9"/>
+        <polyline points="37,12 37,22 27,22"/>
+      </svg>
+    </button>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="sprites.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
