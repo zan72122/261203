@@ -77,6 +77,10 @@
   }
   window.addEventListener('resize', resize); window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
   resize();
+  // 画面を離れたら音を止め、戻ったら再開。描画コンテキストを失ったら読み込み直す
+  document.addEventListener('visibilitychange', function () { if (H.audio && H.audio.pause) H.audio.pause(document.hidden); });
+  canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+  canvas.addEventListener('webglcontextrestored', function () { location.reload(); });
 
   // ---------- 光 ----------
   var env = {

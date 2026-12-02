@@ -26,7 +26,8 @@
     s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 0.8); s.stop(t0 + dur + 0.02);
   }
   H.audio = {
-    unlock: function () { ensure(); },
+    unlock: function () { if (!document.hidden) ensure(); },
+    pause: function (hidden) { if (!ctx) return; try { if (hidden) ctx.suspend(); else ctx.resume(); } catch (e) { } },
     // 種が落ちる・当たる
     tick: function (pitch, vol) {
       if (!ctx || ctx.state !== 'running') return; var t = ctx.currentTime; if (t - lastTick < 0.03) return; lastTick = t;
