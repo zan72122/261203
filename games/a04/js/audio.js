@@ -130,6 +130,28 @@
       tone({ wave: 'sawtooth', f: up ? [400 * k, 470 * k, 430 * k] : [560 * k, 610 * k], dur: up ? 0.2 : 0.1, gain: up ? 0.05 : 0.025, delay: i * 0.24, bp: up ? 1100 : 1500, q: 3, att: 0.03 });
     }
   };
+  // 小石: 0=くわえる 1=石の上に置く 2=くちばしでこつこつ
+  Au.pebble = function (kind, z) {
+    const near = clamp(1.5 + (z || 0) * 0.3, 0.35, 1.2);
+    if (kind === 0) {
+      tone({ f: [2300 + rnd() * 500, 1500], dur: 0.035, gain: 0.05 * near });
+      burst({ type: 'highpass', f0: 3200, dur: 0.025, gain: 0.04 * near });
+    } else if (kind === 1) {
+      tone({ f: [1250 + rnd() * 300, 700], dur: 0.05, gain: 0.09 * near });
+      burst({ f0: 1800, f1: 900, dur: 0.05, gain: 0.06 * near, q: 2 });
+      tone({ f: [900 + rnd() * 200, 600], dur: 0.04, gain: 0.05 * near, delay: 0.09 });
+    } else tone({ f: [1700 + rnd() * 400, 1100], dur: 0.03, gain: 0.04 * near });
+  };
+  Au.squawk = function (size) { // 石を取られておこった声「ガッ、ガー」
+    const k = 1 / (size || 1);
+    tone({ wave: 'sawtooth', f: [520 * k, 640 * k, 560 * k], dur: 0.14, gain: 0.06, bp: 1700, q: 2.5, att: 0.01 });
+    tone({ wave: 'sawtooth', f: [560 * k, 700 * k, 520 * k], dur: 0.32, gain: 0.065, bp: 1900, q: 2.5, att: 0.02, delay: 0.2 });
+    burst({ f0: 2400, f1: 1800, dur: 0.3, gain: 0.018, q: 1.5, delay: 0.2 });
+  };
+  Au.huh = function (size) { // あれ？
+    const k = 1.05 / (size || 1);
+    tone({ wave: 'triangle', f: [620 * k, 930 * k], dur: 0.16, gain: 0.05 });
+  };
   Au.shake = function () { for (let i = 0; i < 9; i++) burst({ f0: 2600, f1: 1800, dur: 0.06, gain: 0.025, q: 1, delay: i * 0.085 }); };
   Au.flap = function (v) { for (let i = 0; i < 6; i++) burst({ type: 'lowpass', f0: 500, f1: 200, dur: 0.07, gain: 0.05 * v, delay: 0.2 + i * 0.19 }); };
 })();

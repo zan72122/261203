@@ -322,6 +322,8 @@ void main() {
 uniform sampler2D u_trail;
 uniform vec4 u_trailRect;
 uniform vec4 u_blob[4];
+uniform vec4 u_grav;         // 小石の浜: 中心xz, 半径xz
+uniform vec4 u_nestG[2];     // 巣: 中心xz, 半径, 石の多さ(0..1)
 varying vec3 v_nrm;
 void main() {
   vec3 N = normalize(v_nrm);
@@ -355,6 +357,23 @@ void main() {
     alb *= 1.0 - 0.16 * tr;
     float wetB = smoothstep(0.075, 0.0, y + (n2.r - 0.5) * 0.03);
     alb *= mix(vec3(1.0), vec3(0.62, 0.74, 0.82), wetB);
+    // 小石の浜: 雪がとけて、ぬれた砂利が顔を出している
+    vec4 gf = texture2D(u_noise, v_pos.xz * 23.0);
+    vec2 gd = (v_pos.xz - u_grav.xy) / u_grav.zw;
+    float gm = 1.0 - smoothstep(0.62, 1.12, length(gd) + (n2.g - 0.5) * 0.55 + (n3.r - 0.5) * 0.25);
+    vec3 grv = mix(vec3(0.20, 0.215, 0.24), vec3(0.47, 0.46, 0.44), smoothstep(0.3, 0.75, gf.a)) * (0.8 + 0.4 * gf.r);
+    grv = mix(grv, vec3(0.62, 0.60, 0.56), step(0.80, gf.g) * 0.6);
+    alb = mix(alb, grv * mix(1.0, 0.8, wetB), gm * 0.93);
+    // 巣のまわり: ふみかためられた雪と、こぼれた砂利
+    float nestM = 0.0;
+    for (int i = 0; i < 2; i++) {
+      vec4 ng = u_nestG[i];
+      float rN = length(v_pos.xz - ng.xy) / max(ng.z, 0.01);
+      float m = 1.0 - smoothstep(0.75, 1.45, rN + (n2.g - 0.5) * 0.5);
+      nestM = max(nestM, m * (0.55 + 0.45 * ng.w));
+    }
+    alb = mix(alb, alb * vec3(0.80, 0.83, 0.88), nestM * 0.75);
+    alb = mix(alb, grv, nestM * smoothstep(0.62, 0.8, gf.a) * 0.55);
     float sh = shadow(0.0022);
     float ndl = dot(Nn, u_L);
     float diff = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
@@ -367,7 +386,7 @@ void main() {
     vec3 Hh = normalize(u_L + V);
     vec4 g = texture2D(u_noise, v_pos.xz * 41.0);
     vec3 mn = normalize(Nn + (g.rga - 0.5) * 1.6);
-    float glint = pow(max(dot(mn, Hh), 0.0), 90.0) * step(0.93, g.b) * (1.0 - iceAmt) * (1.0 - wetB);
+    float glint = pow(max(dot(mn, Hh), 0.0), 90.0) * step(0.93, g.b) * (1.0 - iceAmt) * (1.0 - wetB) * (1.0 - gm);
     col += KEY * sh * glint * 2.6;
     // 氷・ぬれた縁のつや
     float sp = pow(max(dot(Nn, Hh), 0.0), 70.0) * (iceAmt * 0.5 + wetB * 0.7);
@@ -463,8 +482,28 @@ void main() {
       gloss = 0.8; shin = 120.0;
     } else if (v > 0.74) alb *= 0.55;
     gloss = max(gloss, 0.45); shin = 70.0;
-  } else {
+  } else if (u_kind == 2) {
     alb = vec3(0.55, 0.57, 0.6); gloss = 0.9; shin = 120.0; // 取っ手（金属）
+  } else {
+    // 小石: 1個ごとに色あいがちがう（灰・青灰・茶・白っぽい石）。こまかい斑点と、ときどき白いすじ
+    float id = floor(v_uv.x);
+    vec2 q = vec2(fract(v_uv.x), v_uv.y);
+    float h1 = fract(sin(id * 12.9898) * 43758.5453), h2 = fract(sin(id * 78.233) * 12543.123), h3 = fract(sin(id * 39.425) * 9631.77);
+    alb = mix(vec3(0.115, 0.125, 0.15), vec3(0.47, 0.465, 0.45), h1 * h1 * 0.85 + 0.12);
+    alb = mix(alb, alb * vec3(1.25, 0.98, 0.76), smoothstep(0.55, 0.9, h2));
+    alb = mix(alb, alb * vec3(0.82, 0.96, 1.18), smoothstep(0.45, 0.1, h2) * 0.7);
+    vec4 sp = texture2D(u_noise, q * vec2(1.6, 1.1) + vec2(h1, h2) * 7.0);
+    vec4 sf = texture2D(u_noise, q * vec2(5.5, 3.6) + vec2(h2, h3) * 5.0);
+    alb *= 0.74 + 0.5 * sp.a;
+    alb = mix(alb, alb * 1.7 + 0.05, step(0.74, sf.g) * 0.35);
+    alb = mix(alb, alb * 0.55, step(0.78, sf.a) * 0.4);
+    float vein = smoothstep(0.045, 0.0, abs(q.y - 0.5 + (sp.r - 0.5) * 0.5 - (h3 - 0.5) * 0.4)) * step(0.62, h3);
+    alb = mix(alb, vec3(0.74, 0.74, 0.72), vein * 0.75);
+    // 石どうし・雪とのすきまは暗い
+    alb *= mix(0.55, 1.0, clamp(N.y * 0.6 + 0.62, 0.0, 1.0));
+    float wetS = smoothstep(0.05, 0.0, v_pos.y);
+    alb *= mix(1.0, 0.7, wetS);
+    gloss = mix(0.10, 0.5, wetS); shin = mix(22.0, 60.0, wetS);
   }
   float under = step(v_pos.y, 0.0);
   float sh = shadow(0.0018);
