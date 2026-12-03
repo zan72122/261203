@@ -2,8 +2,8 @@
 // ---- the park: blurred playground backdrop, an old oak trunk with a hollow, leaf-litter ground ----
 const World = (() => {
   const { add, sub, scl, mad, dot, cross, norm, len, mix, clamp, sstep, TAU, D2R } = M;
-  let gl, pBg, pTrunk, pGround, pCav, pProp, pLeaf, pSite;
-  let vaoBg, vaoTrunk, nTrunk, vaoGround, vaoCav, nCav, vaoFloor, nFloor, vaoSite, nSite;
+  let gl, pBg, pTrunk, pGround, pCav, pProp, pLeaf, pSite, pBur;
+  let vaoBg, vaoTrunk, nTrunk, vaoGround, vaoCav, nCav, vaoFloor, nFloor, vaoSite, nSite, vaoBur;
   const TX = -20, TZ = -21, R0 = 20;
   const HOLE = { th: 22 * D2R, y: 34, ax: 6.0, ay: 6.6, depth: 6.2, floorY: 27.8 };
   // trunk surface: flare and root lobes near the ground
@@ -17,6 +17,25 @@ const World = (() => {
   const holeC = [TX + R0 * holeN[0], HOLE.y, TZ + R0 * holeN[2]];              // centre of the opening
   const cavC = mad(holeC, holeN, -HOLE.depth);                                 // centre of the cavity
   const CAV_R = [7.8, 8.0, 6.8];
+  // the burrow under the near edge of the ground. It lies in one upright slab of earth, so that taking away the ground
+  // in front of the plane z = zc shows all of it in section: a way in, a larder, a bedroom, a way out.
+  const BUR = (() => {
+    const zc = 36, zt = 33.1, zb = 26;                 // the cut, the lane the animal runs in, the back of the hollows
+    const caps = [                                     // tunnels: x0, y0, r0, x1, y1, r1
+      [3.4, 0.5, 2.3, 7.4, -8.4, 2.8], [7.4, -8.4, 2.8, 10.2, -9.2, 2.8],          // door A, steeply down, and along to the larder
+      [20.3, -9.2, 2.8, 25.3, -13.9, 2.8],                                         // down again to the bedroom
+      [36.6, -13.8, 2.8, 40.2, -12.2, 2.8], [40.2, -12.2, 2.8, 45.4, 0.5, 2.3],    // and up to door B
+    ];
+    const rooms = [                                    // cx, cy, half width, half height, corner radius
+      [15.5, -8.2, 5.3, 3.6, 3.0],                     // larder
+      [31.0, -12.3, 6.0, 4.4, 3.6],                    // bedroom
+    ];
+    // the floor the animal walks on, from the grass in front of one door to the grass beyond the other
+    const path = [[-3.5, 0], [0.6, 0], [1.55, -0.38], [5.1, -9.5], [7.6, -10.95], [9.8, -11.7], [12.3, -11.8], [20.4, -11.85], [24.1, -15.75], [27.6, -16.55], [31.0, -16.75], [34.4, -16.6], [37.5, -16.2], [41.2, -14.55], [42.6, -13.2], [47.3, -0.28], [48.3, 0], [51, 0]];
+    const at = { dive: 2, larder: 6, nest: 10, top: 15 };       // places along it
+    return { zc, zt, zb, caps, rooms, path, at, A: [3.5, zt], B: [45.3, zt], mounds: [[6.9, zt], [41.9, zt]],     // each door opens at the foot of the little heap of earth that came out of it
+       larder: [17.9, -11.8], nest: [31.0, -16.75], view: [24.3, -6.6] };
+  })();
 
   const COMMON_U = `
 uniform mat4 u_vp;
@@ -260,6 +279,20 @@ vec2 digMask(vec2 p){
   }
   return vec2(k, cut);
 }
+// the two doors of the burrow: trodden bare earth and a dark way down; returns how much of this point is the hole
+uniform float u_cutZ;
+float doorPaint(vec2 p, inout vec3 alb, inout float tilt){
+  vec2 ha = p - vec2(${BUR.A[0].toFixed(1)}, ${BUR.A[1].toFixed(1)}), hb = p - vec2(${BUR.B[0].toFixed(1)}, ${BUR.B[1].toFixed(1)});
+  vec2 hq = dot(ha,ha) < dot(hb,hb) ? ha : hb; float hr = length(hq);
+  if (hr > 6.0) return 0.0;
+  float nz = (vn(p*0.8+3.1)*0.65 + vn(p*2.6)*0.35 - 0.5)*1.1 + (vn(p*5.3)-0.5)*0.5;
+  float ring = 1.0 - smoothstep(3.5, 4.5, hr + nz);
+  alb = mix(alb, soilCol(p)*0.92, ring); tilt *= 1.0 - ring;
+  float hole = 1.0 - smoothstep(1.85, 2.1, hr + nz*0.2);
+  vec3 inn = soilCol(p*1.3) * mix(0.025, 0.22, smoothstep(0.2, -1.5, hq.y)*smoothstep(2.1, 1.1, hr));   // the far wall of the shaft catches a little light
+  alb = mix(alb, inn, hole);
+  return hole;
+}
 vec3 floorLit(vec3 P, vec3 alb, vec3 N, float blur, float aoX){
   alb = pow(alb, vec3(2.2))*1.1;
   float sun = mix(0.14, 1.0, mix(gobo(P), 0.55, blur*0.8)) * occl(P);
@@ -275,14 +308,16 @@ uniform vec3 u_bgc;
 ${SH.LIGHT}
 ${FLOORFN}
 void main(){
+  if (v_p.z > u_cutZ) discard;                                      // the ground in front of the burrow is lifted away
   vec2 p = v_p.xz;
   vec2 dm = digMask(p);
   if (dm.y > 0.5) discard;                                          // a dig site draws its own patch of floor here
   float tilt, blur;
   vec3 alb = floorAlb(p, v_p.z, tilt, blur);
   if (dm.x > 0.002) alb = mix(alb, soilCol(p), dm.x);
+  float aoH = 1.0 - 0.45*doorPaint(p, alb, tilt);
   vec3 N = normalize(vec3(tilt*0.5, 1.0, tilt*0.3));
-  vec3 c = floorLit(v_p, alb, N, blur, 1.0);
+  vec3 c = floorLit(v_p, alb, N, blur, aoH);
   float far = smoothstep(90.0, 380.0, -v_p.z + 0.0);
   vec3 col = tonemap(c);
   col = mix(col, u_bgc, far);
@@ -293,13 +328,18 @@ void main(){
 layout(location=0) in vec2 a_rt;
 ${COMMON_U}
 uniform vec4 u_sv;        // x, z, seed, squash
-uniform vec4 u_par;       // pit open 0..1, rim of spoil 0..1, heaped over 0..1, -
+uniform vec4 u_par;       // pit open 0..1, rim of spoil 0..1, heaped over 0..1, stone 0|1
 uniform vec2 u_dir;       // the side the animal works from looks along this
 out vec3 v_p, v_n; out vec2 v_q;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 float hgt(vec2 q){
   float r = length(q);
+  if (u_par.w > 0.5) {                                                   // not earth: a stone half sunk in the ground, by the door of the burrow
+    vec2 qs = vec2(q.x*0.80 + q.y*0.14, q.y*1.04 - q.x*0.10);
+    float ts = clamp(1.0 - dot(qs,qs)/(2.75*2.75), 0.0, 1.0);
+    return 0.05 + 2.0*pow(ts, 0.55)*(0.78 + 0.4*vn((q + u_sv.z*5.1)*0.6));
+  }
   float lump = vn((q + u_sv.z*7.3)*1.2)*0.6 + vn((q + u_sv.z*3.1)*3.4)*0.4;
   float open = u_par.x*(1.0 - u_par.z);
   float pit = -1.8*open*(1.0 - smoothstep(0.55, 1.65, r));
@@ -327,6 +367,7 @@ uniform vec4 u_par;
 ${SH.LIGHT}
 ${FLOORFN}
 void main(){
+  if (v_p.z > u_cutZ) discard;
   vec2 p = v_p.xz;
   float tilt, blur;
   vec3 alb = floorAlb(p, v_p.z, tilt, blur);
@@ -334,10 +375,21 @@ void main(){
   float k = max(dm.x, smoothstep(0.02, 0.2, 0.05 - v_p.y));           // the pit is earth all the way down
   vec3 soil = soilCol(p) * mix(0.55, 1.1, smoothstep(-1.5, 1.0, v_p.y));  // damp and dark below, drier on top
   alb = mix(alb, soil, k);
+  float door = doorPaint(p, alb, tilt);
   vec3 N = normalize(v_n);
+  float st = u_par.w*smoothstep(0.1, 0.3, v_p.y);                        // the stone: grey and grainy, moss where the rain stays
+  if (st > 0.0) {
+    vec2 ps = p + v_p.y*vec2(0.7, 0.45);
+    float g1 = vn(ps*0.9 + 11.0), g2 = vn(ps*3.7 + 5.0), g3 = vn(ps*14.0);
+    vec3 rock = mix(vec3(0.31,0.29,0.27), vec3(0.48,0.46,0.42), g1*0.6 + g2*0.4) * (0.86 + 0.28*g3);
+    rock = mix(rock, vec3(0.27,0.26,0.24), smoothstep(0.6, 0.78, vn(ps*6.5 + 2.0))*0.55);
+    float moss = smoothstep(0.62, 0.84, vn(ps*1.5 + 7.0)*0.55 + vn(ps*5.0)*0.25 + 0.3*N.y);
+    rock = mix(rock, vec3(0.17,0.24,0.08)*(0.75 + 0.6*g3), moss*0.85);
+    alb = mix(alb, rock, st); k *= 1.0 - st;
+  }
   vec3 crumb = vec3(vn(p*6.0)-0.5, 0.0, vn(p*6.0+9.0)-0.5)*0.8 + vec3(vn(p*15.0)-0.5, 0.0, vn(p*15.0+4.0)-0.5)*0.45;
-  N = normalize(N + vec3(tilt*0.5, 0.0, tilt*0.3)*(1.0-k) + crumb*k);
-  float aoX = mix(1.0, 0.36, smoothstep(0.0, 1.5, -v_p.y));
+  N = normalize(N + vec3(tilt*0.5, 0.0, tilt*0.3)*(1.0-k)*(1.0-st) + crumb*(k + 0.22*st));
+  float aoX = mix(1.0, 0.36, smoothstep(0.0, 1.5, -v_p.y)) * (1.0 - 0.6*door);
   // the heap stands on the floor: a soft shadow on the side away from the sun and a darker line where it meets the ground
   float r = length(v_q), fill = u_par.z;
   vec2 sd = normalize(L_KEY.xz);
@@ -350,6 +402,69 @@ void main(){
   float form = dot(normalize(v_n), normalize(vec3(L_KEY.x, 0.55, L_KEY.z)));
   c *= mix(1.0, mix(0.62, 1.32, smoothstep(0.45, 0.98, form)), fill*smoothstep(0.1, 0.5, v_p.y));
   c += pow(alb, vec3(2.2))*C_SKY*0.4*fill*smoothstep(0.6, 1.5, v_p.y);
+  o = vec4(tonemap(c), 1.0);
+}`;
+  // the burrow in section: the cut face of the earth (layer 0) and, a hand's breadth behind it, the back of the hollows (layer 1)
+  const burVS = `
+layout(location=0) in vec3 a_pos;
+${COMMON_U}
+out vec3 v_p;
+void main(){ v_p = a_pos; gl_Position = u_vp*vec4(a_pos, 1.0); }`;
+  const f2 = v => v.toFixed(2);
+  const burFS = `
+in vec3 v_p; out vec4 o;
+uniform float u_layer, u_cut;
+${SH.LIGHT}
+float sdCap(vec2 p, vec2 a, float ra, vec2 b, float rb){ vec2 pa = p-a, ba = b-a; float h = clamp(dot(pa,ba)/dot(ba,ba), 0.0, 1.0); return length(pa-ba*h) - mix(ra, rb, h); }
+float sdBox(vec2 p, vec2 c, vec2 hw, float r){ vec2 d = abs(p-c) - hw + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
+float smin(float a, float b, float k){ float h = clamp(0.5 + 0.5*(b-a)/k, 0.0, 1.0); return mix(b, a, h) - k*h*(1.0-h); }
+// < 0 inside a tunnel or a chamber
+float burrow(vec2 p){
+  float d = 100.0;
+${BUR.caps.map(c => `  d = smin(d, sdCap(p, vec2(${f2(c[0])},${f2(c[1])}), ${f2(c[2])}, vec2(${f2(c[3])},${f2(c[4])}), ${f2(c[5])}), 1.0);`).join('\n')}
+${BUR.rooms.map(c => `  d = smin(d, sdBox(p, vec2(${f2(c[0])},${f2(c[1])}), vec2(${f2(c[2])},${f2(c[3])}), ${f2(c[4])}), 1.0);`).join('\n')}
+  return d + (vn(p*0.9+3.0)-0.5)*0.45 + (vn(p*2.7)-0.5)*0.2;
+}
+// earth seen in section: dark leaf mould on top, brown loam, paler ground below; det: fine roots hanging from the turf
+vec3 earth(vec2 p, float det){
+  float dep = -p.y;
+  float n = vn(p*0.55)*0.5 + vn(p*1.7+4.0)*0.3 + vn(p*5.3+9.0)*0.2;
+  float w = (vn(vec2(p.x*0.23, 1.0))-0.5)*3.0 + (vn(vec2(p.x*0.9, 7.0))-0.5)*0.8;
+  vec3 humus = mix(vec3(0.13,0.085,0.05), vec3(0.21,0.14,0.08), n);
+  vec3 loam = mix(vec3(0.27,0.165,0.09), vec3(0.43,0.275,0.15), n);
+  vec3 sub = mix(vec3(0.40,0.28,0.16), vec3(0.56,0.42,0.25), n);
+  vec3 c = mix(humus, loam, smoothstep(1.2, 4.0, dep + w*0.5));
+  c = mix(c, sub, smoothstep(17.0, 23.0, dep + w));
+  c *= 0.84 + 0.32*vn(p*11.0);
+  c *= 1.0 - 0.3*smoothstep(0.62, 0.8, vn(p*3.1+21.0)*0.6 + vn(p*8.0+2.0)*0.4);          // damper clods
+  if (det > 0.5) {
+    // rootlets hanging down from the turf
+    float rx = p.x*1.6 + (vn(vec2(p.x*0.6, p.y*0.5))-0.5)*1.3, rid = floor(rx), rl = abs(fract(rx)-0.5);
+    float rlen = 1.2 + 4.2*h21(vec2(rid, 3.0))*h21(vec2(rid, 5.0));
+    float root = (1.0 - smoothstep(0.012, 0.035, rl)) * (1.0 - smoothstep(rlen*0.6, rlen, dep)) * step(0.3, h21(vec2(rid, 9.0)));
+    c = mix(c, vec3(0.20,0.13,0.07), root*0.75);
+  }
+  return c;
+}
+void main(){
+  vec2 p = v_p.xy;
+  float d = burrow(p);
+  vec3 c;
+  if (u_layer < 0.5) {
+    if (d < 0.0) discard;
+    float top = (vn(vec2(p.x*2.3, 1.7))*0.55 + vn(vec2(p.x*7.1, 4.2))*0.45 - 0.32)*1.4*u_cut;      // a ragged fringe of litter along the top of the cut
+    if (p.y > max(top, 0.0)) discard;
+    vec3 alb = earth(p, 1.0);
+    if (p.y > 0.0) alb = mix(vec3(0.40,0.22,0.08), vec3(0.74,0.52,0.14), vn(vec2(p.x*4.0, p.y*7.0 + 3.0)));
+    alb *= 1.0 + 0.3*(1.0 - smoothstep(0.0, 0.4, d));                 // the edge of a hollow catches the light
+    c = pow(alb, vec3(2.2))*1.1 * (C_KEY*0.27 + hemi(vec3(0.0, 0.3, 0.95)));
+  } else {
+    vec3 alb = earth(p*1.07 + 2.3, 0.0);
+    float lit;
+    if (d < 0.0) lit = mix(0.26, 0.60, smoothstep(0.0, 3.2, -d));                 // the back of a tunnel or a room, darker towards its walls
+    else lit = mix(0.20, 1.0, 1.0 - smoothstep(-0.3, 0.3, burrow(p + vec2(0.0, 1.7))));   // seen past the edge of the cut: a side wall, or (hollow just above) the floor
+    c = pow(alb, vec3(2.2))*1.1 * lit * (C_KEY*0.2 + hemi(vec3(0.0, 0.5, 0.86))) * vec3(1.10, 0.97, 0.82);
+  }
   o = vec4(tonemap(c), 1.0);
 }`;
   // generic prop shader: acorns, seeds, shells
@@ -483,7 +598,7 @@ void main(){
   function init() {
     gl = G.gl;
     pBg = G.prog(bgVS, bgFS); pTrunk = G.prog(trunkVS, trunkFS); pCav = G.prog(trunkVS, cavFS);
-    pGround = G.prog(groundVS, groundFS); pProp = G.prog(propVS, propFS); pLeaf = G.prog(leafVS, leafFS); pSite = G.prog(siteVS, siteFS);
+    pGround = G.prog(groundVS, groundFS); pProp = G.prog(propVS, propFS); pLeaf = G.prog(leafVS, leafFS); pSite = G.prog(siteVS, siteFS); pBur = G.prog(burVS, burFS);
     vaoBg = gl.createVertexArray(); gl.bindVertexArray(vaoBg);
     G.attribs(G.buf(new Float32Array([-1, -1, 3, -1, -1, 3])), 8, [{ loc: 0, size: 2, off: 0 }]);
     // trunk
@@ -543,6 +658,11 @@ void main(){
       G.attribs(G.buf(new Float32Array(v)), 8, [{ loc: 0, size: 2, off: 0 }]);
       G.ibuf(new Uint16Array(idx)); nSite = idx.length;
     }
+    {   // the two upright sheets of the burrow
+      const q = (z, top) => [-150, -400, z, 200, -400, z, 200, top, z, -150, -400, z, 200, top, z, -150, top, z];
+      vaoBur = gl.createVertexArray(); gl.bindVertexArray(vaoBur);
+      G.attribs(G.buf(new Float32Array([...q(BUR.zc, 1.4), ...q(BUR.zb, 0)])), 12, [{ loc: 0, size: 3, off: 0 }]);
+    }
     leafQuad = gl.createVertexArray(); gl.bindVertexArray(leafQuad);
     { const v = [], N = 6; for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const x0 = i / N, x1 = (i + 1) / N, y0 = j / 2, y1 = (j + 1) / 2; v.push(x0, y0, x1, y0, x0, y1, x1, y0, x1, y1, x0, y1); } G.attribs(G.buf(new Float32Array(v)), 8, [{ loc: 0, size: 2, off: 0 }]); leafQuad.n = v.length / 2; }
     gl.bindVertexArray(null);
@@ -556,6 +676,7 @@ void main(){
     if (u.u_occ) gl.uniform4fv(u.u_occ, env.occ);
     if (u.u_expo) gl.uniform1f(u.u_expo, env.expo);
     if (u.u_site) gl.uniform4fv(u.u_site, env.sites || noSites);
+    if (u.u_cutZ) gl.uniform1f(u.u_cutZ, env.cutZ || 1e5);
     return u;
   };
   function drawBackground(env) {
@@ -583,11 +704,19 @@ void main(){
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.bindVertexArray(vaoSite);
     for (const c of list) {
       gl.uniform4f(u.u_sv, c.p[0], c.p[2], c.seed, c.pulse || 0);
-      gl.uniform4f(u.u_par, c.dig, c.heap, c.fill, 0);
+      gl.uniform4f(u.u_par, c.dig, c.heap, c.fill, c.stone || 0);
       gl.uniform2f(u.u_dir, c.dir[0], c.dir[1]);
       gl.drawElements(gl.TRIANGLES, nSite, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(null);
+  }
+  // only while the ground in front is lifted away (env.cut 0..1)
+  function drawBurrow(env) {
+    const u = setCommon(pBur, env);
+    gl.disable(gl.CULL_FACE); gl.bindVertexArray(vaoBur); gl.uniform1f(u.u_cut, env.cut || 0);
+    gl.uniform1f(u.u_layer, 1); gl.drawArrays(gl.TRIANGLES, 6, 6);
+    gl.uniform1f(u.u_layer, 0); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null); gl.enable(gl.CULL_FACE);
   }
   // kind: 0 acorn with cap, 1 acorn without cap, 2 cap only, 3 sunflower seed, 4 kernel, 5 husk, 6 bowl, 7 crumb of earth, 8 chip of acorn shell
   let propU = null, kernelMesh;
@@ -607,5 +736,5 @@ void main(){
   function beginLeaves(env) { leafU = setCommon(pLeaf, env); gl.disable(gl.CULL_FACE); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.bindVertexArray(leafQuad); }
   function drawLeaf(m, hue, curl) { gl.uniformMatrix4fv(leafU.u_m, false, m); gl.uniform1f(leafU.u_hue, hue); gl.uniform1f(leafU.u_curl, curl); gl.drawArrays(gl.TRIANGLES, 0, leafQuad.n); }
   function endLeaves() { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.bindVertexArray(null); }
-  return { init, drawBackground, drawScene, drawSites, NSITE, SITE_R, beginProps, drawProp, beginLeaves, drawLeaf, endLeaves, trunkR, trunkP, trunkN, TX, TZ, R0, HOLE, holeC, holeN, holeT, cavC };
+  return { init, drawBackground, drawScene, drawSites, drawBurrow, BUR, NSITE, SITE_R, beginProps, drawProp, beginLeaves, drawLeaf, endLeaves, trunkR, trunkP, trunkN, TX, TZ, R0, HOLE, holeC, holeN, holeT, cavC };
 })();

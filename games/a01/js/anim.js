@@ -23,6 +23,7 @@ const Chip = (() => {
     digUp: mk({ pel: [-3.4, 3.45, 0], A: [16, -6, -14, -8, -24], h: [3.3, 0.3, 1.15], t: [-1.7, 0.2, 1.9], fp: 14, fy: 10, hc: 0.4, te: [20, 26, 32, 36, 38, 38, 36] }),
     climb: mk({ pel: [-3.2, 2.15, 0], A: [4, 0, 2, 14, 12], h: [5.4, 0.3, 2.2], t: [-3.6, 0.25, 2.6], fp: -4, fy: 40, hf: [0.85, 0, 0.5], hp: [-0.3, 0.4, 1], lp: [0.2, 0.4, 1], hc: 0.5, te: [-6, -6, -4, -2, 0, 2, 4] }),
     climbDown: mk({ pel: [-3.2, 2.15, 0], A: [4, 0, 2, 16, 22], h: [5.2, 0.3, 2.2], t: [-4.6, 0.25, 2.3], fp: -4, fy: 150, hf: [0.85, 0, 0.5], hp: [-0.3, 0.4, 1], lp: [-0.2, 0.4, 1], hc: 0.5, te: [-6, -6, -4, -2, 0, 2, 4] }),
+    curl: mk({ pel: [-2.4, 2.25, 0], A: [28, 4, -28, -40, -20], h: [2.9, 0.25, 0.7], t: [-0.4, 0.2, 1.95], fp: 4, fy: 16, hc: 0.5, te: [-4, -2, 0, 2, 4, 6, 8], ty: [34, 70, 104, 132, 152, 166, 174] }),
     hop: [
       mk({ pel: [-3.9, 4.4, 0], A: [6, -2, -6, 6, -6], h: [5.4, 1.7, 1.0], t: [-5.7, 1.7, 1.5], fp: 110, fy: 6, te: [22, 26, 30, 32, 34, 36, 38] }),
       mk({ pel: [-3.6, 3.7, 0], A: [10, -6, -14, 4, -4], h: [3.6, 0.3, 1.2], t: [-4.6, 1.2, 1.6], fp: 80, fy: 6, te: [26, 32, 38, 42, 44, 46, 48] }),
@@ -45,7 +46,7 @@ const Chip = (() => {
     lf: { p: [24, 0, 7], q: qlook([1, 0, 0.0001], [0, 1, 0]) }, heading: 0, surface: 'ground',
     x: new Float32Array(POSE.fours), v: new Float32Array(I.N), goal: new Float32Array(POSE.fours), w: 22, add: new Float32Array(I.N),
     look: { target: null, yaw: 0, pit: 0, vy: 0, vp: 0, wgt: 0 },
-    blinkT: 2, blink: 0, squint: 0, ear: [0, 0], earV: [0, 0], whisk: 0, sniff: 0, breath: 0, breathRate: 2.4,
+    blinkT: 2, blink: 0, squint: 0, shut: 0, larder: 0, wake: false, ear: [0, 0], earV: [0, 0], whisk: 0, sniff: 0, breath: 0, breathRate: 2.4,
     ov: [{ w: 0, p: [0, 0, 0], g: 0 }, { w: 0, p: [0, 0, 0], g: 0 }, { w: 0, p: [0, 0, 0], g: 0 }, { w: 0, p: [0, 0, 0], g: 0 }], // handL handR footL footR
     tail: null, tailPrev: null, tailKick: 0,
     pouch: [[], []], pouchW: new Float32Array(56), pouchN: 0, mode: 'free', claim: null, inHollow: false,
@@ -177,7 +178,7 @@ const Chip = (() => {
   const lookCam = () => lookAt(S.camPos, 0.9);
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const clampGround = (x, z, wide) => {      // wide: the bigger patch of ground used for hiding acorns
-    x = clamp(x, -9, 50); z = wide ? clamp(z, -11, 27) : clamp(z, 0.5, 15);
+    x = clamp(x, -9, 50); z = wide === 2 ? clamp(z, -11, 34) : wide ? clamp(z, -11, 27) : clamp(z, 0.5, 15);      // 2: as far as the doors of the burrow
     const dx = x - World.TX, dz = z - World.TZ, d = Math.hypot(dx, dz), minD = World.R0 + 9;
     if (d < minD) { x = World.TX + dx / d * minD; z = World.TZ + dz / d * minD; }
     return [x, z];
@@ -607,7 +608,7 @@ const Chip = (() => {
   const buried = () => G.caches.filter(c => c.st === 'buried');
   const canCache = () => G.caches.length < World.NSITE - 1 && buried().length < CACHE_MAX;
   const freeSpot = (x, z, gap) => { for (const c of G.caches) if (Math.hypot(c.p[0] - x, c.p[2] - z) < gap) return false; return true; };
-  const inField = (x, z) => x > 0.5 && x < 46 && z > -2.6 && z < 29.2 && Math.hypot(x - World.TX, z - World.TZ) > World.R0 + 15 && !(x > 34.5 && z > 22.5);
+  const inField = (x, z) => x > 0.5 && x < 46 && z > -2.6 && z < 29.2 && Math.hypot(x - World.TX, z - World.TZ) > World.R0 + 15 && !(x > 34.5 && z > 22.5) && Math.hypot(x - BUR.A[0], z - BUR.A[1]) > 10.5;     // not in the tree's roots, under the bowls, or on the doorstep of the burrow
   const hungerT = () => clamp(50 - 3 * buried().length, 26, 50);
   function pickSpot() {
     // spread them out, and make each run a fair way from the last place
@@ -770,7 +771,7 @@ const Chip = (() => {
     yield* fadeLimbs(0.12);
     let t2 = 0; S.squint = 1;                                      // content chewing, eyes half shut
     while (t2 < 1.0) { t2 += S.dt; S.add[I.A + 4] = 0.035 * Math.sin(t2 * 50); if (rnd() < S.dt * 6) ev('nib', S.lf.p, 0.5); yield; }
-    S.add.fill(0); S.squint = 0; S.busy = false; ev('happy'); lastMeal = S.time;
+    S.add.fill(0); S.squint = 0; S.busy = false; ev('happy'); lastMeal = S.time; meals++;
   }
   // later: remember a place, go back to it, dig the acorn up again and eat it
   function* recover(c) {
@@ -795,6 +796,100 @@ const Chip = (() => {
     yield* gnaw(a);
   }
 
+  // ---------- the burrow: in at one door, acorns to the larder, a nap in the nest, out at the other door ----------
+  const BUR = World.BUR;
+  const BP = (() => { const P = BUR.path, s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, s, len: s[s.length - 1] }; })();
+  const burAt = s => {                           // a point of the floor line, s cm along it
+    s = clamp(s, 0, BP.len); let i = 1; while (i < BP.P.length - 1 && BP.s[i] < s) i++;
+    const t = (s - BP.s[i - 1]) / (BP.s[i] - BP.s[i - 1]); return [mix(BP.P[i - 1][0], BP.P[i][0], t), mix(BP.P[i - 1][1], BP.P[i][1], t)];
+  };
+  const burLF = s => {                           // where the body is and how it lies: corners rounded, the back along the tunnel
+    let x = 0, y = 0; for (let k = -2; k <= 2; k++) { const p = burAt(s + k * 0.8); x += p[0]; y += p[1]; }
+    const a = burAt(s - 3.4), b = burAt(s + 3.4), f = norm([b[0] - a[0], b[1] - a[1], 0]);
+    return { p: [x / 5, y / 5, BUR.zt], q: qlook(f, [-f[1], f[0], 0]) };
+  };
+  const larderSlot = i => { const k = i % 18, layer = Math.floor(k / 9), j = k % 9; return [BUR.larder[0] + (j % 3) * 1.15 + layer * 0.5 + 0.25 * Math.sin(i * 7.3), BUR.larder[1] + 0.5 + layer * 0.8, BUR.zb + 1.2 + Math.floor(j / 3) * 1.2 + layer * 0.5]; };
+  // under a low roof the back is kept down and the tail trails behind
+  const tunBuf = new Float32Array(I.N);
+  const tunnelPose = (p, w) => {
+    const k = clamp(-S.lf.p[1] / 2.5, 0, 1); tunBuf.set(p);
+    tunBuf[1] = mix(p[1], Math.min(p[1], 3.75), k); for (let i = 0; i < 7; i++) tunBuf[I.TE + i] = p[I.TE + i] * mix(1, 0.2, k);
+    setGoal(tunBuf, w);
+  };
+  function* burGo(s0, s1, speed) {
+    const d = Math.abs(s1 - s0), n = Math.max(1, Math.round(d / 7.5)), stride = d / n, Tc = (0.27 + 0.03 * clamp(stride / 9, 0.4, 1.3)) / (speed || 1), dir = s1 > s0 ? 1 : -1;
+    let ph = 0.62, s = s0, lastK = 0; const end = 0.62 + n; S.w = 48;
+    while (ph < end) {
+      ph += S.dt / Tc; const f = ph - Math.floor(ph);
+      s += dir * stride / Tc * (1 + 0.55 * Math.cos(TAU * (f - 0.95))) * S.dt; if ((s - s1) * dir > 0) s = s1;
+      const lf = burLF(s); S.lf.p = lf.p; S.lf.q = lf.q;
+      tunnelPose(hopPose(ph, hopBuf));
+      const k = f < 0.3 ? 0 : f < 0.55 ? 1 : 2; if (k !== lastK) { if (k) ev('step', null, 0.5); lastK = k; }
+      yield;
+    }
+    const lf = burLF(s1); S.lf.p = lf.p; S.lf.q = lf.q; tunnelPose(POSE.fours, 26);
+  }
+  let lastNap = -999, meals = 0, nextStore = 'hollow';
+  const napDue = () => meals >= 2 && S.time - lastNap > 150 && !(G.drag && G.drag.item.state === 'drag');
+  function* burrowTrip() {
+    S.mode = 'burrow'; lookAt(null);
+    if (pouchCount() >= 5) yield* showOff();
+    S.state = 'toDoor';
+    const s2 = BP.s[BUR.at.dive], s3 = BP.s[BUR.at.dive + 1], s4 = BP.s[BUR.at.larder], s8 = BP.s[BUR.at.nest], s11 = BP.s[BUR.at.top];
+    yield* goTo(BP.P[0][0], BUR.zt, 0, true, 2);
+    yield* faceTo(0);
+    { const p0 = S.lf.p.slice(), p1 = [BP.P[0][0], 0, BUR.zt]; yield* tween(0.12, t => { S.lf.p = lerp3(p0, p1, ease(t)); S.lf.p[1] = 0.4 * Math.sin(Math.PI * t); }); S.lf.p = p1; S.heading = 0; S.lf.q = groundQ(0); }
+    // a sniff at the door, a look round, and in: head first
+    S.cam.mode = 'follow'; setGoal(POSE.sniff, 24); S.sniff = 1.5; lookAt([BUR.A[0], 0, BUR.zt], 0.9); yield* wait(0.45);
+    lookCam(); S.earV[0] -= 10; S.blink = 1; yield* wait(0.45); lookAt(null);
+    S.surface = 'burrow'; S.state = 'burrow';
+    yield* burGo(0, s2 + 4.5, 1);
+    S.cam.mode = 'burrow'; S.tailKick = 0.9;                      // the ground in front lifts away: the burrow in section
+    yield* wait(0.55);
+    yield* burGo(s2 + 4.5, s3 - 0.5, 0.6);
+    yield* burGo(s3 - 0.5, s4, 0.8);
+    // the larder: everything out of the cheeks and onto the heap
+    S.state = 'larder';
+    if (pouchCount() > 0) {
+      yield* wait(0.2);
+      while (pouchCount() > 0) {
+        const a = yield* cheekOut(); if (!a) break;
+        const si = S.larder % 18, slot = larderSlot(S.larder);
+        for (const o of G.items) if (o.state === 'larder' && o.slot === si) o.state = 'gone';
+        S.held = null; a.state = 'toss'; a.holdL = null; holdT = null;
+        const from = a.p.slice(), q0 = a.q, q1 = qaa(norm([rnd() - .5, rnd() - .5, rnd() - .5]), rnd() * 6);
+        S.ov[0].w = S.ov[1].w = 0;
+        yield* tween(0.24, t => { a.p = lerp3(from, slot, t); a.p[1] += 1.8 * Math.sin(Math.PI * t); a.q = qslerp(q0, q1, t); S.add[I.A + 4] = -0.12 * Math.sin(Math.PI * t); });
+        a.p = slot; a.state = 'larder'; a.slot = si; S.larder++; ev('clack', slot, 3 + (S.larder % 5));
+        yield* wait(0.06);
+      }
+      releaseLimbs(); S.add.fill(0); ev('happy');
+      lookAt(larderSlot(S.larder - 1), 0.8); yield* wait(0.5); lookAt(null);
+    } else {                                                      // nothing to add this time: a sniff to see that it is all still there
+      tunnelPose(POSE.sniff, 22); S.sniff = 1.5; lookAt(larderSlot(Math.max(0, S.larder - 1)), 0.8); yield* wait(0.8); lookAt(null);
+    }
+    // the bedroom: down on the dry leaves, nose under, eyes shut
+    S.state = 'burrow';
+    yield* burGo(s4, s8, 0.8);
+    S.state = 'sleep'; S.wake = false;
+    setGoal(POSE.curl, 9); yield* wait(0.55); S.shut = 1; S.breathRate = 0.9;
+    let t = 0;
+    while (t < 4.8 && !(S.wake && t > 1.0)) { t += S.dt; const k = Math.min(1, t * 2); S.add[I.PEL + 1] = 0.13 * Math.sin(t * 2.5); S.add[I.A + 1] = 0.03 * Math.sin(t * 2.5); S.add[I.Y + 4] = 0.12 * k; S.add[I.RH] = -0.12 * k; if (rnd() < S.dt * 0.5) S.earV[rnd() < 0.5 ? 0 : 1] -= 8; yield; }
+    S.add.fill(0); S.shut = 0; S.breathRate = 2.4; S.blink = 1; meals = 0;
+    setGoal(POSE.fours, 13); lookCam(); yield* wait(0.65); S.earV[0] -= 12; S.earV[1] -= 12; S.tailKick = 0.5; yield* wait(0.25); lookAt(null);
+    // up the other tunnel; under the door it waits for the ground to come back, then puts its head out for a look
+    S.state = 'burrow';
+    yield* burGo(s8, s11 - 10.5, 0.9);
+    S.cam.mode = 'follow';
+    yield* wait(0.95);
+    yield* burGo(s11 - 10.5, s11 - 1.0, 0.8);
+    S.state = 'peek'; lookAt(add(S.lf.p, [-25, 8, 20]), 1); S.earV[1] -= 10; yield* wait(0.55); lookCam(); S.blink = 1; S.earV[0] -= 12; yield* wait(0.65); lookAt(null);
+    yield* burGo(s11 - 1.0, BP.len - 0.6, 1);
+    S.surface = 'ground'; S.heading = 0; S.lf.p[1] = 0; S.lf.q = groundQ(0);
+    setGoal(POSE.fours, 26); S.tailKick = 0.6; ev('happy'); S.state = 'idle';
+    lastNap = S.time;
+  }
+
   // ---------- the mind: what to do next ----------
   let cur = null, G = null, idleCount = 0, lastFood = 0, request = null;
   function* decide() {
@@ -804,6 +899,7 @@ const Chip = (() => {
       const r = request; request = null;
       if (r.type === 'tap') { yield* react(G); return; }
       if (r.type === 'dig') { if (r.c.st === 'buried') { S.mode = 'recover'; yield* recover(r.c); } return; }
+      if (r.type === 'burrow') { yield* burrowTrip(); return; }
       if (r.type === 'call') {
         const q = r.raw;       // a touch on open ground, with something in the cheeks: that is where the next acorn goes
         if (q && pouchCount() > 0 && canCache() && inField(q[0], q[2]) && freeSpot(q[0], q[2], 7.6)) {
@@ -833,9 +929,11 @@ const Chip = (() => {
         const first = !cachedOnce;
         S.mode = 'cache'; yield* scatterTrip(); nextTrip = 'hollow';
         lastMeal = Math.max(lastMeal, S.time - hungerT() + 14); firstRecall = first && buried().length > 1;   // the first time, one is dug up again soon after; later, not straight away
-      } else { S.mode = 'store'; yield* storeTrip(G.items); nextTrip = 'cache'; }
+      } else if (nextStore === 'burrow') { yield* burrowTrip(); nextTrip = 'cache'; nextStore = 'hollow'; }      // the hoard is kept in two places: up in the tree, and down in the burrow
+      else { S.mode = 'store'; yield* storeTrip(G.items); nextTrip = 'cache'; nextStore = 'burrow'; }
       return;
     }
+    if (napDue()) { yield* burrowTrip(); return; }                 // fed and sleepy: home for a nap
     const bur = buried();
     if (bur.length && cnt < 8 && S.time - lastMeal > hungerT() && S.time - lastTrip > 4.5) { S.mode = 'recover'; yield* recover(bur[0]); return; }
     if (acs.length && cnt < 8) { const a = near(acs); S.mode = 'pick'; S.claim = a; a.claimed = true; yield* alert(0.2, a.p); yield* pick(a); return; }
@@ -851,22 +949,25 @@ const Chip = (() => {
     if (S.held) { if (holdT && holdT.k < 1 && S.state !== 'pick') holdT.k = Math.min(1, holdT.k + dt * 4); }
     solve(dt);
     heldPose();
-    S.shade += ((S.inHollow ? 0.62 : 1) - S.shade) * (1 - Math.exp(-dt * 6));
+    S.shutS = (S.shutS || 0) + (S.shut - (S.shutS || 0)) * (1 - Math.exp(-dt * 8));
+    S.shade += ((S.inHollow ? 0.62 : S.surface === 'burrow' && S.lf.p[1] < -3 ? 0.82 : 1) - S.shade) * (1 - Math.exp(-dt * 6));
   }
   // taps: interrupt only when the animal is free to respond; otherwise it answers with a twitch
   function poke(type, p, raw) {
     S.earV[0] -= 10 + rnd() * 6; S.earV[1] -= 10 + rnd() * 6; S.blink = 1;
-    if (S.busy || S.surface !== 'ground' || S.mode === 'store' || S.mode === 'cache') {
+    if (S.busy || S.surface !== 'ground' || S.mode === 'store' || S.mode === 'cache' || S.mode === 'burrow') {
+      if (S.state === 'sleep') { S.wake = true; return false; }                                    // a touch wakes it
       if (type === 'tap') { ev('chirp'); S.tailKick = 0.8; lookCam(); }
       if (type === 'dig' && wish.length < 2 && wish.indexOf(p) < 0) wish.push(p);                 // remembered until the paws are free
       if (type === 'call' && S.mode === 'cache' && raw && spotQ.length < 3) spotQ.push(raw);       // "the next one here"
       return false;
     }
+    if (type === 'burrow' && G.drag && G.drag.item.state === 'drag') return false;
     request = type === 'dig' ? { type, c: p } : { type, p, raw }; interrupt();
     return true;
   }
   function interrupt() { releaseLimbs(); S.add.fill(0); S.squint = 0; S.lf.p[1] = 0; S.lf.q = groundQ(S.heading); if (S.claim) S.claim.claimed = false; setGoal(POSE.fours, 26); cur = decide(); }
-  function dragStarted() { if (!S.busy && S.surface === 'ground' && S.mode !== 'store' && S.mode !== 'cache') interrupt(); }
-  const lids = () => { const b = S.blink > 0 ? Math.pow(Math.sin(clamp(S.blink, 0, 1) * Math.PI), 0.6) : 0; const sq = S.squintS = (S.squintS || 0) + ((S.squint || 0) - (S.squintS || 0)) * 0.15; return [mix(mix(0.93, 0.36, sq), -0.24, b), mix(mix(-0.95, -0.40, sq), -0.08, b)]; };
-  return { S, POSE, I, init, update, poke, dragStarted, pouchCount, lids, mouthW, headM, pileSlot };
+  function dragStarted() { if (!S.busy && S.surface === 'ground' && S.mode !== 'store' && S.mode !== 'cache' && S.mode !== 'burrow') interrupt(); }
+  const lids = () => { const b = S.blink > 0 ? Math.pow(Math.sin(clamp(S.blink, 0, 1) * Math.PI), 0.6) : 0; const sq = S.squintS = (S.squintS || 0) + ((S.squint || 0) - (S.squintS || 0)) * 0.15; const c = Math.max(b, S.shutS || 0); return [mix(mix(0.93, 0.36, sq), -0.24, c), mix(mix(-0.95, -0.40, sq), -0.08, c)]; };
+  return { S, POSE, I, init, update, poke, dragStarted, pouchCount, lids, mouthW, headM, pileSlot, larderSlot };
 })();

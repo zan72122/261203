@@ -203,6 +203,9 @@ void main(){
     vec3 lidc = pow(u_lidCol, vec3(2.2)) * (C_KEY*wrap*wrap*sun*0.8 + hemi(N)*0.8);
     float edge = max(1.0-abs(vy-lid.x)/0.09, 1.0-abs(vy-lid.y)/0.09);
     lidc *= 1.0 - 0.6*clamp(edge,0.,1.);
+    float shutK = 1.0 - smoothstep(-0.1, 0.35, lid.x - lid.y);              // lids met: a soft dark lash line, curved like a sleeping eye
+    float slit = 1.0 - smoothstep(0.07, 0.2, abs(vy - (lid.x+lid.y)*0.5 - 0.3*e.x*e.x));
+    lidc *= mix(vec3(1.0), vec3(0.4, 0.36, 0.32), shutK) * (1.0 - 0.9*slit*shutK);
     c = mix(eye, lidc, lidm);
   } else if (v_mat < 2.5) {     // nose: moist leather
     vec3 H = normalize(L_KEY + V);

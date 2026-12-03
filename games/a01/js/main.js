@@ -8,7 +8,9 @@
   const Q = new URLSearchParams(location.search), rnd = Math.random;
   const model = Model.build(7);
   ChipR.init(model); World.init();
-  const game = { items: [], leaves: [], caches: [], drag: null, t: 0, sched: [], idleT: 0 };
+  const game = { items: [], leaves: [], caches: [], drag: null, t: 0, sched: [], idleT: 0, cut: 0 };
+  const BUR = World.BUR;
+  game.doors = BUR.mounds.map((m, i) => ({ p: [m[0], 0, m[1]], dir: [1, 0], dig: 0, heap: 0, fill: 1, rs: 4.6, seed: 3.3 + i * 4.1, pulse: 0, stone: 1, st: 'door' }));
   const S = Chip.S;
   Chip.init(game);
   const ev = (type, v) => Snd.play(type, v);
@@ -28,6 +30,7 @@
       case 'hollow': return { t: add(World.holeC, [1.2, -0.9, 0]), vh: 24, w: 2.6, cy: 43 };
       case 'dig': { const f = S.cam.focus; return { t: [clamp(f[0], 0, 44), 2.4, f[2] - 2.5], vh: 23, w: 2.6, cy: 46 }; }   // from a little above, to see into the hole
       case 'map': return { t: MAP.t, vh: MAP.vh, w: 1.9, cy: MAP.cy, cz: MAP.cz };
+      case 'burrow': return { t: [BUR.view[0], BUR.view[1], BUR.zc], vh: 36, w: 2.3, cy: 5 };      // level with the ground, looking at the earth in section
       default: return { t: [clamp(lp[0], -4, 44), lp[1] + 6.5, lp[2]], vh: 31, w: 2.4 };
     }
   }
@@ -85,6 +88,16 @@
         it.v = [0, 0, 0]; it.w = [0, 0, 0]; it.state = (it.kind === 2 || it.kind === 5 || it.kind >= 7) ? 'debris' : 'rest';
         if (it.kind !== 2 && it.kind !== 7) { const ax = qrot(it.q, [1, 0, 0]); ax[1] = 0; it.q = qmul(qlook(len(ax) > 0.05 ? norm(ax) : [1, 0, 0], [0, 1, 0]), qaa([1, 0, 0], it.kind === 0 ? rnd() * 6 : 0)); }
       }
+    }
+  }
+  // what is kept down in the burrow: a few acorns already in the larder, and a bed of dry leaves
+  { let a = 12345; const lr = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
+    for (let i = 0; i < 5; i++) { spawnItem(0, Chip.larderSlot(i), null, { state: 'larder', slot: i, cap: false, q: qaa(norm([lr() - .5, lr() - .5, lr() - .5]), lr() * 6), w: [0, 0, 0] }); S.larder++; }
+    game.nest = [];
+    for (let i = 0; i < 22; i++) {
+      const u = lr() * 2 - 1, v = lr(), x = BUR.nest[0] + u * 5.2, z = mix(BUR.zb + 0.9, BUR.zc - 0.9, v), back = 1 - v;
+      const y = BUR.nest[1] + 0.25 + 1.5 * u * u + 0.9 * back * back + lr() * 0.35;
+      game.nest.push({ m: mTRS([x, y, z], qmul(qaa([0, 1, 0], lr() * 6.3), qmul(qaa([0, 0, 1], -u * 0.55), qaa([1, 0, 0], (lr() - .5) * 0.5 - back * 0.35))), [3.1, 3.1, 3.1].map(k => k * (0.8 + 0.45 * lr()))), hue: 0.25 + lr() * 0.5, curl: 0.2 + lr() * 0.35 });
     }
   }
   const crumbs = () => { let n = 0; for (const a of game.items) if (a.kind === 7) n++; return n; };
@@ -146,6 +159,7 @@
   const moundH = (x, z) => {
     let h = 0;
     for (const c of game.caches) if (c.fill > 0) { const dx = x - c.p[0], dz = z - c.p[2], t = 1 - (dx * dx + dz * dz) / 10.89; if (t > 0) h = Math.max(h, 1.6 * c.fill * t * Math.sqrt(t)); }
+    for (const c of game.doors) { const dx = x - c.p[0], dz = z - c.p[2], t = 1 - (dx * dx + dz * dz) / 8.4; if (t > 0) h = Math.max(h, 1.9 * Math.pow(t, 0.55)); }   // the stone by each door
     return h;
   };
   const siteU = new Float32Array(World.NSITE * 4);
@@ -244,6 +258,8 @@
     let near = null, nd = Math.max(44, pxPerCm() * 3.4);
     for (const m of game.caches) if (m.st === 'buried') { const q = project([m.p[0], 0.8, m.p[2]]), dd = Math.hypot(x - q[0], y - q[1]); if (dd < nd) { nd = dd; near = m; } }
     if (near) { near.pulse = 0.4; ev('pat', 0.8); Chip.poke('dig', near); return; }
+    // one of the doors of the burrow? then down it goes
+    if (game.cut <= 0) for (const h of [BUR.A, BUR.B, ...BUR.mounds]) { const q = project([h[0], 0.8, h[1]]); if (Math.hypot(x - q[0], y - q[1]) < Math.max(44, pxPerCm() * 3.2)) { ev('pat', 0.6); Chip.poke('burrow'); return; } }
     const d = rayAt(x, y), o = CAM.pos;
     // tree trunk?
     const ox = o[0] - World.TX, oz = o[2] - World.TZ, R = World.R0 + 1.5;
@@ -270,6 +286,7 @@
     stepSites(dt);
     if (game.drag && game.drag.item.state !== 'drag') { game.drag = null; }
     Chip.update(dt);
+    game.cut = clamp(game.cut + ((Q.get('cam') || S.cam.mode) === 'burrow' ? dt / 0.9 : -dt / 0.75), 0, 1);     // the ground in front of the burrow lifts away, or comes back
     game.items = game.items.filter(a => a.state !== 'gone');
     stepLeaves(dt);
     handleEvents();
@@ -301,22 +318,28 @@
     gl.clearColor(0.3, 0.33, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     fillOcc();
     fillSites();
-    const env = { vp: VP, cam: CAM.pos, time: game.t, occ, expo: 1.0, cr, cu, cf, tan: [tanX, tanY], bgc: [0.50, 0.46, 0.25], sites: siteU };
+    const cut = game.cut * game.cut * (3 - 2 * game.cut), cutZ = game.cut > 0 ? mix(125, BUR.zc, cut) : 1e5;
+    const env = { vp: VP, cam: CAM.pos, time: game.t, occ, expo: 1.0, cr, cu, cf, tan: [tanX, tanY], bgc: [0.50, 0.46, 0.25], sites: siteU, cutZ, cut };
     World.drawScene(env);
     World.drawSites(env, game.caches.length > World.NSITE ? game.caches.slice(0, World.NSITE) : game.caches);
+    World.drawSites(env, game.doors);
+    if (game.cut > 0) World.drawBurrow(env);
     World.beginProps(env, false);
     for (const it of game.items) {
       if (it.state === 'pouched' || it.state === 'gone' || it.hidden) continue;
+      if (it.state === 'larder' ? game.cut <= 0 : (it.p[2] > cutZ - 0.4 && it.state !== 'drag')) continue;       // the larder shows only in section; nothing is left hanging where the ground was
       const s = KSCALE[it.kind] * it.scale * (it.state === 'drag' ? 1.25 : 1);
       if (s <= 0.01) continue;
       const k = it.kind === 0 ? (it.cap ? 0 : 1) : it.kind;
-      World.drawProp(k, mTRS(it.p, it.q, it.sx ? [s * it.sx[0], s * it.sx[1], s * it.sx[2]] : [s, s, s]), { seed: it.seed, inHole: it.inHole && (it.state === 'pile' || it.state === 'toss' || it.state === 'held'), shade: it.state === 'held' ? S.shade : 1, peel: it.peel });
+      World.drawProp(k, mTRS(it.p, it.q, it.sx ? [s * it.sx[0], s * it.sx[1], s * it.sx[2]] : [s, s, s]), { seed: it.seed, inHole: it.inHole && (it.state === 'pile' || it.state === 'toss' || it.state === 'held'), shade: it.state === 'held' ? S.shade : it.state === 'larder' ? 0.8 : 1, peel: it.peel });
     }
     ChipR.setBones(S.W, dt);
     const lod = clamp(pxPerCm() * DPR / 2 / 26, 0.3, 1) * quality;
     ChipR.draw({ vp: VP, cam: CAM.pos, time: game.t, occ, occSelf: occNone, expo: 1.0, px: PR[5] * canvas.height / 2, pouch: S.pouchW, pouchN: S.pouchN, lid: Chip.lids(), nose: (0.012 + 0.03 * Math.min(S.sniff, 1)) * Math.sin(game.t * 34) * (0.4 + 0.6 * M.vnoise1(game.t * 2.3)), shade: S.shade, lod: clamp(lod, 0.22, 1), wind: [0.02 * Math.sin(game.t * 0.7), 0, 0.012 * Math.sin(game.t * 0.9 + 1)] });
     World.beginLeaves(env);
+    if (game.cut > 0) for (const l of game.nest) World.drawLeaf(l.m, l.hue, l.curl);
     for (const l of game.leaves) {
+      if (l.p[2] > cutZ - 0.4) continue;
       const q = qmul(qaa([0, 1, 0], l.yaw), qmul(qaa([1, 0, 0], l.state === 'fall' ? l.roll : l.roll), qaa([0, 0, 1], l.state === 'fall' ? Math.sin(l.age * 2.3 + l.ph) * 0.9 : 0)));
       World.drawLeaf(mTRS(l.p, q, [l.size, l.size, l.size]), l.hue, l.curl);
     }
@@ -363,6 +386,6 @@
   const T0 = +(Q.get('t') || 0);
   while (game.t < T0) step(1 / 60);
   ChipR.snapLag();
-  window.GAME = { game, S, CAM, tap: (x, y) => tap(x, y), step, draw: () => render(1 / 60), project, info: () => ({ t: game.t, state: S.state, mode: S.mode, pouch: Chip.pouchCount(), pile: S.pile, items: game.items.length, caches: game.caches.filter(c => c.st === 'buried').length, sites: game.caches.length, lf: S.lf.p.map(v => +v.toFixed(1)), quality, cam: S.cam.mode }) };
+  window.GAME = { game, S, CAM, tap: (x, y) => tap(x, y), step, draw: () => render(1 / 60), project, burrow: () => Chip.poke('burrow'), info: () => ({ t: game.t, cut: game.cut, state: S.state, mode: S.mode, pouch: Chip.pouchCount(), pile: S.pile, items: game.items.length, caches: game.caches.filter(c => c.st === 'buried').length, sites: game.caches.length, lf: S.lf.p.map(v => +v.toFixed(1)), quality, cam: S.cam.mode }) };
   requestAnimationFrame(frame);
 })();
