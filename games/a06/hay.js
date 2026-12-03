@@ -179,7 +179,7 @@
     '  clip.xy += vec2(-sd.y, sd.x) * aStrand.y * hw * 2.0 / uView * clip.w;',
     '  gl_Position = clip;',
     '  vec3 V = normalize(uCam - p);',
-    '  vec3 alb = mix(aColA.rgb * aColA.rgb, aColB.rgb * aColB.rgb, s);',
+    '  vec3 alb = mix(aColA.rgb * aColA.rgb, aColB.rgb * aColB.rgb, s) * (1.0 + 0.3 * w * (0.5 + 0.5 * s));',   // lifted, ruffled hay catches the light
     '  float TL = dot(T, uSunDir); float sTL = sqrt(max(0.0, 1.0 - TL * TL));',
     '  float TV = dot(T, V); float sTV = sqrt(max(0.0, 1.0 - TV * TV));',
     '  float ndl = dot(N, uSunDir);',

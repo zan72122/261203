@@ -39,7 +39,7 @@
 
   P.setState = function (s, sub) {
     if (this.food && s !== 'seek' && s !== 'eat') { if (this.food.eaters[this.end] === this) this.food.eaters[this.end] = null; this.food = null; }
-    if (this.state === 'hay' && s !== 'hay') { this.hidden = false; if (A.Hay && A.Hay.user === this) A.Hay.user = null; }
+    if (this.state === 'hay' && s !== 'hay') { this.hidden = false; this.hayPhase = 0; if (A.Hay && A.Hay.user === this) A.Hay.user = null; }
     this.state = s; this.sub = sub || ''; this.stateT = 0; this.chewing = 0;
     if (s !== 'seek' && s !== 'eat' && s !== 'leaf') { this.rearTarget = 0; }
     this.wait = 0;
@@ -256,9 +256,9 @@
     if (r < 0.26) { this.sub = 'sit'; this.subT = 1.2 + Math.random() * 2.2; var o = W.others(this); this.lookPt = Math.random() < 0.4 ? W.camPt : (o.length && Math.random() < 0.6 ? o[(Math.random() * o.length) | 0].pos : null); if (Math.random() < 0.12) this.yawn = 1.1; }
     else if (r < 0.54) { this.sub = 'sniff'; this.target = W.randomPoint(this, 0.22); this.subT = 3 + Math.random() * 2; }
     else if (r < 0.76) { this.sub = 'walk'; this.target = W.randomPoint(this, 0.6); this.subT = 4; }
-    else if (r < 0.84) { this.goTunnel(W); }
-    else if (r < 0.91 && W.hayFree()) { this.goHay(W, {}); }
-    else if (r < 0.95 && W.strutMate(this)) { this.goStrut(W, W.strutMate(this)); }
+    else if (r < 0.84 && !W.quiet) { this.goTunnel(W); }
+    else if (r < 0.91 && !W.quiet && W.hayFree() && W.t - W.hayEndT > 12) { this.goHay(W, {}); }
+    else if (r < 0.95 && !W.quiet && !W.giant && W.t - (W.lastStrut || -99) > 24 && W.strutMate(this)) { this.goStrut(W, W.strutMate(this)); }
     else { ot = W.others(this); if (ot.length) { this.sub = 'follow'; this.leader = ot[(Math.random() * ot.length) | 0]; this.subT = 3 + Math.random() * 3; } else { this.sub = 'sit'; this.subT = 1; } }
   };
   P.goTunnel = function (W, dir, delay) {
@@ -283,11 +283,12 @@
   // way points under the pile: [x, z, speed, pause on arrival]
   P.makeHayPath = function (outX, wander) {
     var Hy = A.Hay, k = this.scale / 0.27, zb = Hy.cz - 0.05 - Math.random() * 0.03, x = this.pos[0], path = [];
+    var v = wander && this.hayHero ? 0.62 : 1;                                                 // the first one takes its time: the moving hump is the show
     if (wander) {
-      path.push([x + (outX > x ? 0.02 : -0.02), zb, 0.17, 0.3]);                               // straight in toward the back...
-      path.push([(x + outX) / 2 + (Math.random() - 0.5) * 0.04, zb + 0.045, 0.2, 0.55]);       // ...along under the top, a stop half way...
+      path.push([x + (outX > x ? 0.02 : -0.02), zb, 0.17 * v, 0.3]);                           // straight in toward the back...
+      path.push([(x + outX) / 2 + (Math.random() - 0.5) * 0.04, zb + 0.045, 0.2 * v, 0.55 / v]); // ...along under the top, a stop half way...
     }
-    path.push([outX, zb + 0.01, 0.24, 0.12]);                                                  // ...on to where it will come out
+    path.push([outX, zb + 0.01, 0.24 * v, 0.12]);                                              // ...on to where it will come out
     path.push([outX, Hy.frontZ(outX) - 0.21 * k, 0.15, 0]);
     return path;
   };
@@ -335,15 +336,15 @@
       wp = this.hayPath[0]; dx = wp[0] - this.pos[0]; dz = wp[1] - this.pos[2]; d = Math.hypot(dx, dz);
       if (this.hayPause > 0) {
         this.hayPause -= dt; this.speed = U.damp(this.speed, 0, 14, dt);
-        this.hayHumpT = 0.05 * k * (1 + 0.12 * Math.sin(W.t * 13)); this.hayShakeT = 0.3;
+        this.hayHumpT = 0.062 * k * (1 + 0.14 * Math.sin(W.t * 13)); this.hayShakeT = 0.45;
       } else {
         this.yaw += U.angDiff(this.yaw, Math.atan2(-dz, dx)) * Math.min(1, dt * 10);
         this.speed = U.damp(this.speed, wp[2], 9, dt);
-        this.hayHumpT = 0.056 * k * (1 + 0.2 * Math.sin(W.t * 11)); this.hayShakeT = 1;
+        this.hayHumpT = 0.074 * k * (1 + 0.2 * Math.sin(W.t * 11)); this.hayShakeT = 1.15;
         this.emitT -= dt;
         if (this.emitT <= 0) {
-          this.emitT = 0.2 + Math.random() * 0.2;
-          Hy.puff(this.pos[0], Hy.heightAt(this.pos[0], this.pos[2]) + 0.05, this.pos[2], 1, 0.4);
+          this.emitT = 0.12 + Math.random() * 0.14;
+          Hy.puff(this.pos[0], Hy.heightAt(this.pos[0], this.pos[2]) + 0.07, this.pos[2], 1, 0.5);
           if (A.Audio) A.Audio.hayTick(this.pan());
         }
         if (d < 0.022) { this.hayPause = wp[3] || 0; this.hayPath.shift(); if (!this.hayPath.length) { this.hayPhase = 4; this.hayT = 0; } }
@@ -355,7 +356,7 @@
       // just inside the edge, facing out: the hay trembles for a moment...
       this.hayCoverT = 1; this.speed = U.damp(this.speed, 0, 14, dt); this.yawRate = 0;
       this.yaw += U.angDiff(this.yaw, FACE_OUT) * Math.min(1, dt * 12);
-      this.hayHumpT = 0.05 * k * (1 + 0.3 * Math.sin(W.t * 27)); this.hayShakeT = 1.5;
+      this.hayHumpT = 0.06 * k * (1 + 0.3 * Math.sin(W.t * 27)); this.hayShakeT = 1.5;
       if (this.hayT > (this.hayHero && !this.hayPeeks ? 0.8 : 0.45)) {
         // ...and out pops a face
         ez = Hy.frontZ(this.pos[0]);
@@ -408,8 +409,10 @@
   };
 
   // ---- rumble strut: a low purring rumble, hips swaying, slowly round another pig ----
-  P.goStrut = function (W, mate) {
-    this.setState('strut'); this.mate = mate; this.strutDur = 4.8 + Math.random() * 1.2; this.strutSide = Math.random() < 0.5 ? 1 : -1; this.rumbleT = 0.3; this.nap = 0;
+  P.goStrut = function (W, mate, dur) {
+    var dx = this.pos[0] - mate.pos[0];
+    this.setState('strut'); W.lastStrut = W.t; this.mate = mate; this.strutDur = dur || 4.8 + Math.random() * 1.2; this.rumbleT = 0.3; this.nap = 0;
+    this.strutRight = Math.abs(dx) > 0.03 ? dx > 0 : mate.pos[0] < 0; this.strutSide = 1;
     if (mate.state === 'idle') { mate.sub = 'watch'; mate.subT = this.strutDur + 0.5; mate.lookPt = this.pos; mate.nap = 0; }
   };
   P.thinkStrut = function (dt, W) {
@@ -419,8 +422,11 @@
       if (ok && o.state === 'idle') { o.reply = 0.25; o.replyKind = 'putt'; o.sub = 'walk'; o.target = W.randomPoint(o, 0.35); o.subT = 3; }
       return;
     }
-    var ang = Math.atan2(this.pos[2] - o.pos[2], this.pos[0] - o.pos[0]) + this.strutSide * 0.85;
-    var tp = W.clampPt([o.pos[0] + Math.cos(ang) * 0.2, o.pos[2] + Math.sin(ang) * 0.2]);
+    // to and fro along an arc beside the other one, on the side nearer the front (never hidden behind it)
+    var mx = this.strutRight ? 1 : -1, cur = Math.atan2(this.pos[2] - o.pos[2], (this.pos[0] - o.pos[0]) * mx);
+    if (cur < -0.2) this.strutSide = 1; else if (cur > 1.25) this.strutSide = -1;
+    var ang = cur + this.strutSide * 0.8;
+    var tp = W.clampPt([o.pos[0] + Math.cos(ang) * 0.2 * mx, o.pos[2] + Math.sin(ang) * 0.2]);
     this.steer(tp[0], tp[1], 0.075, 0.01, dt);
     this.look = o.pos; this.strut = 1;
     this.rumbleT -= dt;
@@ -497,10 +503,10 @@
     // hay pile (rump wiggle, nose-down dive) and the rumble strut (slow sway of the hips)
     this.wig = U.damp(this.wig, this.wiggle || 0, 9, dt); this.dive = U.damp(this.dive, this.diving || 0, 7, dt);
     this.strutAmt = U.damp(this.strutAmt, this.strut || 0, 4, dt);
-    this.strutPh += dt * 6.283 * 1.65;
+    this.strutPh += dt * 6.283 * 1.5;
     this.rumbling = Math.max(0, (this.rumbling || 0) - dt);
     var wg = Math.sin(t * 19 + this.idx) * this.wig, sw = Math.sin(this.strutPh) * this.strutAmt;
-    this.pitchX = -0.13 * this.dive; this.rollX = wg * 0.045 + sw * 0.13;
+    this.pitchX = -0.13 * this.dive; this.rollX = wg * 0.045 + sw * 0.17;
     // compose pose
     var napK = this.nap ? 1 : 0;
     this.napAmt = U.damp(this.napAmt || 0, napK, 1.5, dt);
@@ -509,7 +515,7 @@
     p.headRoll = U.damp(p.headRoll, (this.state === 'startle' || (this.sub === 'sit' && this.lookPt === W.camPt) ? 0.22 * (this.idx % 2 ? 1 : -1) : 0) + ch * 0.03 * Math.sin(this.chewPh * 0.5), 5, dt);
     p.bend = U.damp(p.bend, U.clamp(-this.yawRate * 0.11, -0.5, 0.5), 8, dt);
     this.rumpBase = U.damp(this.rumpBase, U.clamp(-this.yawRate * 0.06, -0.3, 0.3) + Math.sin(this.gait) * 0.05 * spN, 8, dt);
-    p.rumpBend = this.rumpBase + wg * 0.3 + sw * 0.36;
+    p.rumpBend = this.rumpBase + wg * 0.3 + sw * 0.5;
     p.jaw = Math.max(ch * (0.5 + 0.5 * cs) * 0.75, callOpen * 0.9, yw * 1.3);
     p.chewSide = ch * Math.sin(this.chewPh * 0.5 + 0.6) * 0.9;
     p.cheek = ch * (0.35 + 0.3 * Math.sin(this.chewPh + 1.2));
@@ -524,7 +530,7 @@
     this.puffT = Math.max(0, this.puffT - dt);
     p.puff = U.damp(p.puff, this.bliss * 0.18 + (this.puffT > 0 ? 0.3 : 0) + (this.air ? 0.15 : 0) + this.strutAmt * 0.2, 6, dt);
     this.twistBase = U.damp(this.twistBase, this.air ? (this.twistV || 0) * 0.9 : 0, 9, dt);
-    p.twist = this.twistBase - sw * 0.32 + wg * 0.1;
+    p.twist = this.twistBase - sw * 0.4 + wg * 0.1;
     p.lid = this.lidT;
     this.pitch = U.damp(this.pitch, this.air ? U.clamp(this.vy * 0.12, -0.3, 0.3) : Math.sin(this.gait * 2) * 0.012 * spN, 10, dt);
     this.roll = U.damp(this.roll, Math.sin(this.gait) * 0.035 * spN, 10, dt);
@@ -553,7 +559,7 @@
       var d = PAW[i], pw = this.paws[i], ph = this.gait + (i === 0 || i === 3 ? 0 : Math.PI);
       var lx = d[0] + Math.sin(ph) * 0.03 * spN, lz = d[1] * (i < 2 ? 1 : sq), y = this.pos[1] + Math.max(0, Math.cos(ph)) * 0.004 * spN * k;
       var pitch = 0, yawOff = d[2];
-      if (i > 1 && this.strutAmt > 0.01) y += Math.max(0, (i === 2 ? 1 : -1) * Math.sin(this.strutPh)) * 0.007 * k * this.strutAmt;
+      if (i > 1 && this.strutAmt > 0.01) y += Math.max(0, (i === 2 ? 1 : -1) * Math.sin(this.strutPh)) * 0.011 * k * this.strutAmt;
       if (i < 2 && rear > 0.1) {
         var q = M.xform(this.model, PM.deform(this.pose, [0.2, 0.035, d[1] * 0.62]));
         M.trs(q[0], q[1], q[2], this.yaw - yawOff * 0.3, -0.5 + rear * 0.2, 0, k, pw.m);

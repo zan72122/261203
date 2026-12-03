@@ -366,7 +366,8 @@
   // order of the show when nobody touches anything: hay pile -> rumble strut -> giant leaf -> log tunnel train
   W.nextGiant = 34; W.lastTouch = 0; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 0;
   W.hayAt = 3; W.hayStage = 0; W.hayEndT = 0; W.strutAt = -1; W.hayCam = 0;
-  var HAY_EYE = [0.19, 0.215, 0.26], HAY_TGT = [0.325, 0.065, -0.66];
+  var HAY_EYE = [0.19, 0.215, 0.26], HAY_TGT = [0.325, 0.065, -0.66], PEEK_EYE = [0.36, 0.17, 0], PEEK_TGT = [0.42, 0.06, -0.47];
+  W.peekCam = 0;
 
   // ---------- the hay pile + the rumble strut ----------
   W.hayPig = function () { for (var i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'hay') return W.pigs[i]; return null; };
@@ -414,7 +415,7 @@
       var p = W.pigs[i], m;
       if (p.state !== 'idle' || p.sub === 'nap' || p.air) continue;
       m = W.strutMate(p);
-      if (m) { p.goStrut(W, m); return true; }
+      if (m) { p.goStrut(W, m, 6.4); return true; }
     }
     return false;
   };
@@ -439,9 +440,13 @@
     else if (W.hayStage === 2) { if (W.sendToHay(0.215, 0.445, true, W.t > W.hayAt + 26)) W.hayStage = 3; }
     else if (W.hayStage === 3 && !hp) {
       W.hayStage = 4; W.hayEndT = W.t; W.strutAt = W.t + 2.4;
-      if (!A.qs || A.qs.giant === undefined) W.nextGiant = W.t + 10.5;
+      if (!A.qs || A.qs.giant === undefined) W.nextGiant = W.t + 12;
     }
     var hayBusy = !!hp || (W.hayAt >= 0 && W.hayStage > 0 && W.hayStage < 4);
+    var sp = null; for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'strut') sp = W.pigs[i];
+    // one thing at a time: no wandering off into the log / the hay / a strut while the pile has the stage
+    W.quiet = hayBusy || (W.hayAt >= 0 && W.hayStage === 0) || W.strutAt > 0;
+    if (hp) W.hayEndT = Math.max(W.hayEndT, W.t);
     // ...then a rumble strut
     if (W.strutAt > 0 && W.t > W.strutAt && !W.giant && !hp) { if (W.startStrut() || W.t > W.strutAt + 20) W.strutAt = -1; }
     // show off the log tunnel (after the first feast)
@@ -461,7 +466,9 @@
     else {
       var eat = null; for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'eat') eat = W.pigs[i];
       var hold = false; for (i = 0; i < W.foods.length; i++) if (W.foods[i].state === 'held' && !W.foods[i].attached.A) hold = true;
-      if (eat && !hold) { W.zoom = 0.2; W.focus = [eat.pos[0] * 0.7, 0.04, eat.pos[2]]; } else W.zoom = 0;
+      if (eat && !hold) { W.zoom = 0.2; W.focus = [eat.pos[0] * 0.7, 0.04, eat.pos[2]]; }
+      else if (sp && sp.mate && !hold) { W.zoom = 0.36; W.focus = [(sp.pos[0] + sp.mate.pos[0]) * 0.5, 0.04, (sp.pos[2] + sp.mate.pos[2]) * 0.5]; }
+      else W.zoom = 0;
     }
     // after-startle follow-ups
     for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p.afterStartle && p.state !== 'startle') { if (p.afterStartle === 'popcorn') p.popcorn(4 + (i % 2)); p.afterStartle = null; } }
@@ -472,18 +479,18 @@
     }
     // hint hand: drag from the plate to a pig
     var idle = W.t - W.lastTouch;
-    if (hintS.t < 0 && !W.giant && !hayBusy && W.t > W.hayEndT + 1.5 && ((W.touches === 0 && W.t > 6 && idle > 6) || idle > 28) && W.t - (W.lastHint || -99) > 12) {
+    if (hintS.t < 0 && !W.giant && !W.quiet && !sp && W.t > W.hayEndT + 1.5 && ((W.touches === 0 && W.t > 6 && idle > 6) || idle > 28) && W.t - (W.lastHint || -99) > 12) {
       var best = W.pigs[0];
       for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].pos[2] > best.pos[2]) best = W.pigs[i];
       hintS.t = 0; hintS.pig = best; W.lastHint = W.t;
     }
     if (hintS.t >= 0) {
       hintS.t += dt;
-      var a = R.project([Sc.plate.x, 0.02, Sc.plate.z]), hp = hintS.pig, b = R.project([hp.pos[0], 0.1, hp.pos[2]]);
+      var a = R.project([Sc.plate.x, 0.02, Sc.plate.z]), hg = hintS.pig, b = R.project([hg.pos[0], 0.1, hg.pos[2]]);
       var k = U.smooth(0.6, 2.4, hintS.t);
       W.hint.x = U.lerp(a[0], b[0], k); W.hint.y = U.lerp(a[1], b[1], k) - Math.sin(k * Math.PI) * 30;
       W.hint.a = U.smooth(0, 0.35, hintS.t) * (1 - U.smooth(2.9, 3.4, hintS.t));
-      if (hintS.t > 3.4 || idle < 0.5 || W.giant || hayBusy) { hintS.t = -1; W.hint.a = 0; }
+      if (hintS.t > 3.4 || idle < 0.5 || W.giant || hayBusy || sp) { hintS.t = -1; W.hint.a = 0; }
     }
     // camera: gentle breathing sway + slow push-in on the action
     W.zoomAmt = U.damp(W.zoomAmt, W.zoom, 0.9, dt);
@@ -499,6 +506,12 @@
     W.hayCam = U.damp(W.hayCam, hayOn, hayOn ? 1.5 : 1.1, dt);
     var hc = U.smooth(0, 1, W.hayCam), ci;
     for (ci = 0; ci < 3; ci++) { cam.eye[ci] = U.lerp(cam.eye[ci], HAY_EYE[ci], hc); cam.target[ci] = U.lerp(cam.target[ci], HAY_TGT[ci], hc); }
+    // ...and a little closer still on the face that pops out
+    var pk = hayOn && hp && hp.hayPhase === 5 ? 1 : 0;
+    if (pk) { PEEK_EYE[0] = hp.pos[0] - 0.07; PEEK_EYE[2] = hp.pos[2] + 0.56; PEEK_TGT[0] = hp.pos[0] - 0.03; PEEK_TGT[2] = hp.pos[2] + 0.1; }
+    W.peekCam = U.damp(W.peekCam, pk, pk ? 1.3 : 1.8, dt);
+    var pc = U.smooth(0, 1, W.peekCam) * 0.62;
+    if (pc > 0.001) for (ci = 0; ci < 3; ci++) { cam.eye[ci] = U.lerp(cam.eye[ci], PEEK_EYE[ci], pc); cam.target[ci] = U.lerp(cam.target[ci], PEEK_TGT[ci], pc); }
     W.camPt = [cam.eye[0], cam.eye[1] - 0.02, cam.eye[2]]; W.camX = cam.eye[0];
   };
 
