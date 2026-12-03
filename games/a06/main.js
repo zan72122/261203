@@ -65,6 +65,8 @@
   function down(id, x, y) {
     A.Audio.unlock();
     W.lastTouch = W.t; W.touches++;
+    // a finger busy with anything but the hay pile gets the whole stage back (see the camera in game.js)
+    var prevOther = W.otherTouch; W.otherTouch = W.t;
     var ray = R.ray(x, y), P = Sc.plate, T = Sc.tunnel, fh = floorHit(ray, 0.012);
     var pt = { x: x, y: y, x0: x, y0: y, t0: W.t, moved: 0, mode: 'none', lift: 0 };
     ptrs[id] = pt;
@@ -74,10 +76,10 @@
       return;
     }
     var ph = pigHit(ray);
-    if (ph) { pt.mode = 'pet'; pt.pig = ph.pig; pt.last = ph.local; return; }
+    if (ph) { pt.mode = 'pet'; pt.pig = ph.pig; pt.last = ph.local; if (ph.pig.state === 'hay') W.otherTouch = prevOther; return; }
     // the hay pile?
     var hh = A.Hay.hit(ray);
-    if (hh) { W.hayTap(hh[0]); return; }
+    if (hh) { W.otherTouch = prevOther; W.hayTap(hh[0]); return; }
     // tunnel?
     var th = floorHit(ray, T.h * 0.5);
     var tl = th ? T.local(th[0], th[2]) : null;
@@ -103,6 +105,7 @@
     var pt = ptrs[id]; if (!pt) return;
     pt.moved += Math.hypot(x - pt.x, y - pt.y); pt.x = x; pt.y = y;
     W.lastTouch = W.t;
+    if (pt.mode === 'food' || (pt.mode === 'pet' && pt.pig.state !== 'hay')) W.otherTouch = W.t;
     if (pt.mode === 'pet') {
       var ph = pigHit(R.ray(x, y));
       if (ph && ph.pig === pt.pig && pt.moved > 10) {

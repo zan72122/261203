@@ -365,7 +365,7 @@
   // ---------- director ----------
   // order of the show when nobody touches anything: hay pile -> rumble strut -> giant leaf -> log tunnel train
   W.nextGiant = 34; W.lastTouch = 0; W.touches = 0; W.zoom = 0; W.zoomAmt = 0; W.focus = [0, 0.04, -0.2]; W.tunnelShow = 0;
-  W.hayAt = 3; W.hayStage = 0; W.hayEndT = 0; W.strutAt = -1; W.hayCam = 0;
+  W.hayAt = 3; W.hayStage = 0; W.hayEndT = 0; W.strutAt = -1; W.hayCam = 0; W.otherTouch = -99;
   var HAY_EYE = [0.19, 0.215, 0.26], HAY_TGT = [0.325, 0.065, -0.66], PEEK_EYE = [0.36, 0.17, 0], PEEK_TGT = [0.42, 0.06, -0.47];
   W.peekCam = 0;
 
@@ -411,13 +411,16 @@
     return best;
   };
   W.startStrut = function () {
-    for (var i = 0; i < W.pigs.length; i++) {
-      var p = W.pigs[i], m;
+    // the one nearest the front does it, so the swaying rump is easy to see
+    var best = null, bm = null, i, p, m;
+    for (i = 0; i < W.pigs.length; i++) {
+      p = W.pigs[i];
       if (p.state !== 'idle' || p.sub === 'nap' || p.air) continue;
       m = W.strutMate(p);
-      if (m) { p.goStrut(W, m, 6.4); return true; }
+      if (m && (!best || p.pos[2] > best.pos[2])) { best = p; bm = m; }
     }
-    return false;
+    if (best) best.goStrut(W, bm, 6.4);
+    return !!best;
   };
   var hintS = { t: -1, from: [0, 0], to: [0, 0] };
   W.direct = function (dt) {
@@ -446,7 +449,10 @@
     var sp = null; for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'strut') sp = W.pigs[i];
     // one thing at a time: no wandering off into the log / the hay / a strut while the pile has the stage
     W.quiet = hayBusy || (W.hayAt >= 0 && W.hayStage === 0) || W.strutAt > 0;
+    W.hayShow = hp ? (hp.hayPhase === 6 ? null : hp.hayLook) : (W.hayStage === 1 || W.hayStage === 2 ? Hy.top : null);   // what the audience looks at
     if (hp) W.hayEndT = Math.max(W.hayEndT, W.t);
+    // every so often somebody goes for another burrow by itself
+    if (W.hayStage === 4 && !W.quiet && !W.giant && !sp && W.t - W.hayEndT > 38 && W.t - W.lastTouch > 3 && !W.anyFood() && W.t < W.nextGiant - 14) W.sendToHay(Hy.X0 + Math.random() * (Hy.X1 - Hy.X0));
     // ...then a rumble strut
     if (W.strutAt > 0 && W.t > W.strutAt && !W.giant && !hp) { if (W.startStrut() || W.t > W.strutAt + 20) W.strutAt = -1; }
     // show off the log tunnel (after the first feast)
@@ -467,13 +473,13 @@
       var eat = null; for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'eat') eat = W.pigs[i];
       var hold = false; for (i = 0; i < W.foods.length; i++) if (W.foods[i].state === 'held' && !W.foods[i].attached.A) hold = true;
       if (eat && !hold) { W.zoom = 0.2; W.focus = [eat.pos[0] * 0.7, 0.04, eat.pos[2]]; }
-      else if (sp && sp.mate && !hold) { W.zoom = 0.36; W.focus = [(sp.pos[0] + sp.mate.pos[0]) * 0.5, 0.04, (sp.pos[2] + sp.mate.pos[2]) * 0.5]; }
+      else if (sp && sp.mate && !hold) { W.zoom = 0.48; W.focus = [(sp.pos[0] + sp.mate.pos[0]) * 0.5, 0.04, (sp.pos[2] + sp.mate.pos[2]) * 0.5]; }
       else W.zoom = 0;
     }
     // after-startle follow-ups
     for (i = 0; i < W.pigs.length; i++) { p = W.pigs[i]; if (p.afterStartle && p.state !== 'startle') { if (p.afterStartle === 'popcorn') p.popcorn(4 + (i % 2)); p.afterStartle = null; } }
     // begging when nobody has fed them for a while
-    if (!W.anyFood() && !hayBusy && W.t - W.lastTouch > 9 && W.t > 8 && Math.random() < dt * 0.12) {
+    if (!W.anyFood() && !W.quiet && !sp && W.t - W.lastTouch > 9 && W.t > 8 && Math.random() < dt * 0.12) {
       p = W.pigs[(Math.random() * W.pigs.length) | 0];
       if (p.state === 'idle' && p.sub !== 'nap') { p.setState('beg'); }
     }
@@ -502,7 +508,8 @@
     cam.target[0] = U.lerp(bt[0], W.focus[0], z) + Math.sin(W.t * 0.29 + 2) * 0.003;
     cam.target[1] = U.lerp(bt[1], W.focus[1], z); cam.target[2] = U.lerp(bt[2], W.focus[2], z);
     // the hay corner gets the stage while the pile is poured and while somebody is in it
-    var hayOn = !W.giant && !hold && (W.hayStage === 1 || (hp && hp.hayPhase >= 1)) ? 1 : 0;
+    // (not while a finger is busy somewhere else: then the plate and the others stay in reach)
+    var hayOn = !W.giant && !hold && W.t - W.otherTouch > 3.5 && (W.hayStage === 1 || (hp && hp.hayPhase >= 1)) ? 1 : 0;
     W.hayCam = U.damp(W.hayCam, hayOn, hayOn ? 1.5 : 1.1, dt);
     var hc = U.smooth(0, 1, W.hayCam), ci;
     for (ci = 0; ci < 3; ci++) { cam.eye[ci] = U.lerp(cam.eye[ci], HAY_EYE[ci], hc); cam.target[ci] = U.lerp(cam.target[ci], HAY_TGT[ci], hc); }

@@ -127,10 +127,19 @@
     }
 
     if (st === 'idle') {
+      // while the hay pile has the stage nobody wanders in front of it
+      if (W.hayShow && this.pos[0] > 0.075 && this.sub !== 'watch' && this.sub !== 'nap') { this.sub = 'watch'; this.subT = 2 + Math.random(); this.lookPt = W.hayShow; }
       if (this.subT <= 0) this.pickIdle(W);
       s = this.sub;
       if (s === 'sit') { this.speed = U.damp(this.speed, 0, 8, dt); this.yawRate = U.damp(this.yawRate, 0, 8, dt); this.look = this.lookPt; }
-      else if (s === 'watch') { if (this.lookPt) this.face(this.lookPt[0], this.lookPt[2], dt); else this.subT = 0; this.look = this.lookPt; }
+      else if (s === 'watch') {
+        if (W.hayShow && this.pos[0] > 0.075) {
+          // the audience sits to one side so the view of the pile stays clear
+          var seat = W.clampPt([0.04 - this.idx * 0.1, -0.36 + this.idx * 0.08]);
+          this.steer(seat[0], seat[1], 0.3, 0.02, dt);
+        } else if (this.lookPt) this.face(this.lookPt[0], this.lookPt[2], dt); else this.subT = 0;
+        this.look = this.lookPt;
+      }
       else if (s === 'walk' || s === 'sniff') {
         d = this.steer(this.target[0], this.target[1], s === 'sniff' ? 0.09 : 0.2, 0.03, dt);
         if (s === 'sniff') { this.sniff = 1; this.look = [this.pos[0] + Math.cos(this.yaw) * 0.2, -0.02, this.pos[2] - Math.sin(this.yaw) * 0.2]; }
@@ -250,9 +259,14 @@
   P.pickIdle = function (W) {
     var r = Math.random(), T = A.Scene.tunnel, hp = W.hayPig(), ot;
     this.lookPt = null;
-    if (hp && hp.hayPhase >= 2 && hp.hayPhase !== 6 && r < 0.7) { this.sub = 'watch'; this.subT = 1.4 + Math.random() * 1.6; this.lookPt = hp.hayLook; return; }
+    if (W.hayShow) {
+      // the others mostly sit and watch
+      if (r < 0.8) { this.sub = 'watch'; this.subT = 1.4 + Math.random() * 1.6; this.lookPt = W.hayShow; }
+      else { this.sub = 'sit'; this.subT = 0.8 + Math.random(); this.lookPt = Math.random() < 0.5 ? W.camPt : W.hayShow; }
+      return;
+    }
     if (this.fat > 0.06 && r < 0.5) { this.sub = 'nap'; this.subT = 5 + Math.random() * 5; return; }
-    if (W.hungry > 0.5 && r < 0.3 && !W.anyFood()) { this.setState('beg'); return; }
+    if (W.hungry > 0.5 && r < 0.3 && !W.anyFood() && !W.quiet) { this.setState('beg'); return; }
     if (r < 0.26) { this.sub = 'sit'; this.subT = 1.2 + Math.random() * 2.2; var o = W.others(this); this.lookPt = Math.random() < 0.4 ? W.camPt : (o.length && Math.random() < 0.6 ? o[(Math.random() * o.length) | 0].pos : null); if (Math.random() < 0.12) this.yawn = 1.1; }
     else if (r < 0.54) { this.sub = 'sniff'; this.target = W.randomPoint(this, 0.22); this.subT = 3 + Math.random() * 2; }
     else if (r < 0.76) { this.sub = 'walk'; this.target = W.randomPoint(this, 0.6); this.subT = 4; }
@@ -427,7 +441,7 @@
     if (cur < -0.2) this.strutSide = 1; else if (cur > 1.25) this.strutSide = -1;
     var ang = cur + this.strutSide * 0.8;
     var tp = W.clampPt([o.pos[0] + Math.cos(ang) * 0.2 * mx, o.pos[2] + Math.sin(ang) * 0.2]);
-    this.steer(tp[0], tp[1], 0.075, 0.01, dt);
+    if (this.steer(tp[0], tp[1], 0.075, 0.01, dt) < 0.07) this.strutSide = -this.strutSide;     // something in the way (the hay, the edge of the mat): turn back
     this.look = o.pos; this.strut = 1;
     this.rumbleT -= dt;
     if (this.rumbleT <= 0) { this.rumbleT = 1.6; this.rumbling = 1.4; if (A.Audio) A.Audio.rumble(this.voice, 1.4, this.pan()); }
