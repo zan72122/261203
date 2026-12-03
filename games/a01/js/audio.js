@@ -52,6 +52,11 @@ const Snd = (() => {
       case 'leaf': noise(5200, 0.9, 0.07, 0.03 * v); break;
       case 'husk': noise(3800, 2, 0.015, 0.03); break;
       case 'take': tone(520, 780, 0.08, 0.07, 'sine'); break;
+      case 'dig': noise(1500, 1.3, 0.05, 0.075 * v); noise(520, 0.9, 0.04, 0.05 * v); break;
+      case 'rake': noise(1100, 0.9, 0.07, 0.05 * v); break;
+      case 'pat': tone(170, 95, 0.07, 0.13 * v, 'sine'); noise(600, 1, 0.03, 0.04 * v); break;
+      case 'crunch': noise(1900, 1.8, 0.045, 0.13); tone(700, 420, 0.03, 0.05, 'triangle'); break;
+      case 'found': tone(780, 1040, 0.09, 0.07, 'sine'); tone(1040, 1320, 0.12, 0.06, 'sine', 0.09); break;
     }
   }
   function update(dt) {
