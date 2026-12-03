@@ -188,6 +188,44 @@
       if (!ok('boop', 0.12)) return;
       tone({ f: 520, f2: 700, dur: 0.1, sweep: 0.07, g: 0.09 });
     },
+    // ---- binky / flop ----
+    boing: function (i) {
+      // push-off: a springy rising chirp, a little higher with every leap of the show
+      if (!ok('boing', 0.12)) return;
+      var f = 300 * Math.pow(1.16, Math.min(i, 5));
+      tone({ f: f, f2: f * 2.3, dur: 0.30, sweep: 0.24, g: 0.075, type: 'triangle' });
+      tone({ f: f * 2, f2: f * 3.4, dur: 0.18, sweep: 0.15, g: 0.02, at: 0.03 });
+      noise({ f: 1500, f2: 5200, dur: 0.20, g: 0.02, q: 0.8, a: 0.04 });
+    },
+    twirl: function (kind) {
+      // air rushing through the coat as the body wrings round
+      if (!ok('twirl', 0.15)) return;
+      var n = kind === 2 ? 3 : (kind === 1 ? 2 : 1);
+      for (var k = 0; k < n; k++) noise({ f: 900 + k * 300, f2: 3600 + k * 500, dur: 0.16, g: 0.03, q: 1.1, a: 0.05, at: k * 0.17 });
+    },
+    hopNote: function (i, last) {
+      // each landing rings one step up a wooden scale
+      if (!ok('hopNote', 0.1)) return;
+      var sc = [659.25, 783.99, 880, 1046.5, 1174.7];
+      bar(sc[Math.min(i, sc.length - 1)], 0.02, 0.06);
+      if (last) bar(sc[Math.min(i, sc.length - 1)] * 1.5, 0.02, 0.035);
+    },
+    yay: function () {
+      if (!ok('yay', 0.5)) return;
+      bar(1046.5, 0.10, 0.055); bar(1318.5, 0.19, 0.055); bar(1568, 0.28, 0.06);
+    },
+    flop: function () {
+      // the whole rabbit landing on its side in the grass
+      if (!ok('flop', 0.4)) return;
+      tone({ f: 105, f2: 46, dur: 0.17, g: 0.2 });
+      noise({ type: 'lowpass', f: 380, dur: 0.14, g: 0.09, q: 0.5 });
+      noise({ f: 3600, dur: 0.22, g: 0.03, q: 0.6, a: 0.03, at: 0.03 });
+      tone({ f: 620, f2: 420, dur: 0.16, sweep: 0.14, g: 0.035, at: 0.16 });
+    },
+    sigh: function () {
+      if (!ok('sigh', 1.2)) return;
+      noise({ f: 1100, f2: 520, dur: 0.62, g: 0.014, q: 0.7, a: 0.2 });
+    },
     tap: function () {
       if (!ok('tap', 0.1)) return;
       noise({ f: 2600, dur: 0.07, g: 0.03, q: 0.8, a: 0.008 });

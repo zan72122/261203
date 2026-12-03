@@ -49,6 +49,14 @@
     }
   };
 
+  // flopped over on one flank: legs let go, neck long, chin forward (root roll is added in update)
+  POSES.side = {
+    pelvis: [4, 0, 0], spine: [-5, 0, 0], chest: [-7, 0, 0],
+    neck: [2, 0, 0, 0, 0.3, 1.0], head: [10, 0, 0],
+    'thigh*': [44, 0, 0], 'shin*': [-40, 0, 0], 'foot*': [54, 0, 0],
+    'arm*': [-36, 0, 0], 'forearm*': [20, 0, 0], 'paw*': [34, 0, 0], tail: [-20, 0, 0]
+  };
+
   // hop cycle keyframes: phase -> channel values
   // channels: pelvis pitch, pelvis y, spine, chest, neck, head, thigh, shin, foot, arm, forearm, paw
   var HOP_KEYS = [
@@ -61,11 +69,26 @@
     [0.84, 13, -0.2, 9, 8, -12, -8, -14, 4, 0, 12, 10, 0],
     [1.00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   ];
-  function hopSample(ph) {
+  // the binky leap: wind-up crouch (0..0.16), in the air (0.16..0.84), touch-down (0.84..1)
+  // same channels as the hop; the mid-air twist and kick are layered on top in update()
+  var LEAP_KEYS = [
+    //  ph   pPit  pY    sp   ch   nk    hd   th    sh    ft    arm   fa   paw
+    [0.00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0.13, 12, -1.9, 7, 9, -10, -8, -16, 0, 0, 16, -12, 0],
+    [0.22, -34, 0.8, -10, -10, 12, 12, 70, -54, 78, -26, -34, 30],
+    [0.36, -20, 1.2, -8, -6, 6, 6, 88, -80, 94, -62, -22, 34],
+    [0.52, -2, 0.9, 0, 0, 0, 0, 58, -56, 70, -44, -8, 22],
+    [0.70, 12, 0.6, 6, 6, -8, -6, 34, -34, 36, -36, 4, 8],
+    [0.84, 15, -0.3, 9, 8, -12, -8, -6, 2, 0, 4, 10, 0],
+    [0.91, 12, -1.5, 8, 9, -10, -8, -16, 0, 0, 16, -10, 0],
+    [1.00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ];
+  function hopSample(ph, keys) {
     ph = M.sat(ph);
+    keys = keys || HOP_KEYS;
     var i = 0;
-    while (i < HOP_KEYS.length - 2 && HOP_KEYS[i + 1][0] < ph) i++;
-    var a = HOP_KEYS[i], b = HOP_KEYS[i + 1];
+    while (i < keys.length - 2 && keys[i + 1][0] < ph) i++;
+    var a = keys[i], b = keys[i + 1];
     var t = (ph - a[0]) / (b[0] - a[0]);
     t = t * t * (3 - 2 * t);
     var out = [];
@@ -121,11 +144,17 @@
       earL: { sw: 0, back: 0, spread: 0 }, earR: { sw: 0, back: 0, spread: 0 },
       noseRate: 3.0, noseAmp: 1, chew: 0, lid: 0, breath: 1.0,
       hop: -1, hopAmt: 1, tailUp: 0, shake: 0, digRate: 0, jawOpen: 0,
-      fluff: 0, dirt: 0, kick: 0, twist: 0, lean: [0, 0, 0], earFlick: 0
+      fluff: 0, dirt: 0, kick: 0, twist: 0, lean: [0, 0, 0], earFlick: 0,
+      // binky: leap phase (-1 = not leaping), signed body twist, sideways kick, head flick, squash(-)/stretch(+)
+      leap: -1, bTwist: 0, bKick: 0, bFlick: 0, squash: 0,
+      // bunny flop: -1 / +1 = lying on one flank or the other; breathAmp deepens the flank movement
+      flop: 0, breathAmp: 1, footTwitch: 0
     };
     this.leanV = [0, 0, 0];
     this.w = { stand: 0, flat: 0, down: 0, dig: 0, reach: 0, groom: 0 };
     this.sLookY = new Spring(0); this.sLookP = new Spring(0);
+    this.sTwist = new Spring(0); this.sFlick = new Spring(0); this.sFlop = new Spring(0); this.sSquash = new Spring(0);
+    this.bKick = 0; this.flopRoll = 0; this.breathAmp = 1;
     this.ear = {
       L: { sw: new Spring(0), back: new Spring(0), spread: new Spring(0), flopX: new Spring(0), flopZ: new Spring(0) },
       R: { sw: new Spring(0), back: new Spring(0), spread: new Spring(0), flopX: new Spring(0), flopZ: new Spring(0) }
@@ -171,7 +200,7 @@
     for (i = 0; i < NB; i++) {
       var b = BONES[i], q, t;
       if (i === 0) {
-        q = M.qEuler(this.pitch, this.yaw, this.roll);
+        q = M.qEuler(this.pitch, this.yaw, this.roll + this.flopRoll);
         q = M.qMul(q, M.qEuler(this.rot[0][0], this.rot[0][1], this.rot[0][2]));
         t = [this.pos[0] + this.tr[0][0], this.pos[1] + this.tr[0][1], this.pos[2] + this.tr[0][2]];
         M.m4trs(this.world[0], t, q, this.sc[0]);
@@ -217,7 +246,8 @@
   Rabbit.prototype.mouthWorld = function () { return this.boneWorld('head', RM.MOUTH); };
   // where would the mouth be (in root space) for a given static pose mix?
   Rabbit.prototype.probe = function (weights) {
-    var i, sp = this.pos, sy = this.yaw, spi = this.pitch, sr = this.roll;
+    var i, sp = this.pos, sy = this.yaw, spi = this.pitch, sr = this.roll, sf = this.flopRoll;
+    this.flopRoll = 0;
     for (i = 0; i < NB; i++) {
       this.rot[i][0] = this.rot[i][1] = this.rot[i][2] = 0;
       this.tr[i][0] = this.tr[i][1] = this.tr[i][2] = 0;
@@ -228,7 +258,7 @@
     for (var k in weights) this.addPose(k, weights[k]);
     this.computeMatrices();
     var m = this.mouthWorld();
-    this.pos = sp; this.yaw = sy; this.pitch = spi; this.roll = sr;
+    this.pos = sp; this.yaw = sy; this.pitch = spi; this.roll = sr; this.flopRoll = sf;
     return m;
   };
   Rabbit.prototype.noseWorld = function () { return this.boneWorld('nose', RM.NOSE_C); };
@@ -275,10 +305,10 @@
     for (k in this.w) this.w[k] = M.damp(this.w[k], c[k], rate[k], dt);
     for (k in this.w) this.addPose(k, M.ease(this.w[k]));
 
-    // ---- hop ----
-    var hopping = c.hop >= 0;
-    if (hopping) {
-      var h = hopSample(c.hop), a = c.hopAmt;
+    // ---- hop / binky leap: one gait table or the other drives the same channels ----
+    var hopping = c.hop >= 0, leaping = c.leap >= 0;
+    if (hopping || leaping) {
+      var h = leaping ? hopSample(c.leap, LEAP_KEYS) : hopSample(c.hop), a = leaping ? 1 : c.hopAmt;
       this.addRot('pelvis', h[0] * a, 0, 0); this.tr[BI.pelvis][1] += h[1] * a;
       this.addRot('spine', h[2] * a, 0, 0); this.addRot('chest', h[3] * a, 0, 0);
       this.addRot('neck', h[4] * a, 0, 0); this.addRot('head', h[5] * a, 0, 0);
@@ -301,6 +331,62 @@
       this.addRot('head', 0, -20 * this.twist, -25 * this.twist);
     }
 
+    // ---- binky: hips roll one way, shoulders the other, the head whips, the hind feet fly out ----
+    // (springs, so every snap overshoots a little and the body catches up with itself)
+    var tw = this.sTwist.step(c.bTwist, 30, 0.62, dt);
+    var fk = this.sFlick.step(c.bFlick, 34, 0.5, dt);
+    this.bKick = M.damp(this.bKick, c.bKick, 20, dt);
+    if (Math.abs(tw) > 0.002) {
+      this.addRot('pelvis', 0, -16 * tw, 42 * tw);
+      this.addRot('spine', 0, 17 * tw, -36 * tw);
+      this.addRot('chest', 0, 15 * tw, -34 * tw);
+      this.addRot('tail', 0, 26 * tw, 0);
+    }
+    if (Math.abs(fk) > 0.002) {
+      this.addRot('neck', 0, 13 * fk, -8 * fk);
+      this.addRot('head', 0, 24 * fk, -17 * fk);
+    }
+    var bk = this.bKick;
+    if (bk > 0.002) {
+      // both hind legs swing out to the side the hips have rolled to, toes spread; forepaws fling wide
+      this.addRot('thighL', 14 * bk, 0, (24 + 20 * tw) * bk); this.addRot('thighR', 14 * bk, 0, (-24 + 20 * tw) * bk);
+      this.addRot('shinL', 10 * bk, 0, 0); this.addRot('shinR', 10 * bk, 0, 0);
+      this.addRot('footL', -12 * bk, 8 * bk, 0); this.addRot('footR', -12 * bk, -8 * bk, 0);
+      this.addRot('armL', -6 * bk, 0, (26 - 12 * tw) * bk); this.addRot('armR', -6 * bk, 0, (-26 - 12 * tw) * bk);
+    }
+    // push-off stretch (+) and touch-down squash (-): the whole body, a few percent
+    var sq = this.sSquash.step(c.squash, 26, 0.5, dt);
+    if (Math.abs(sq) > 0.002) {
+      var sy0 = 1 + 0.10 * sq, sxz = 1 / Math.sqrt(sy0);
+      this.sc[0][0] *= sxz; this.sc[0][1] *= sy0; this.sc[0][2] *= sxz;
+    }
+
+    // ---- bunny flop: thrown over onto one flank ----
+    var fl = this.sFlop.step(c.flop, 11.5, 0.46, dt);
+    if (Math.abs(fl) > 0.0015 || Math.abs(c.flop) > 0) {
+      var fa = Math.min(1.25, Math.abs(fl)), fsg = fl >= 0 ? 1 : -1;
+      var th = fl * 1.38;                           // root roll (rad): positive = left flank up
+      this.flopRoll = th;
+      // roll about the long axis of the body, not about the feet: keep the body's middle over the same grass
+      var cy0 = 6.3, lieY = 5.5, st = Math.sin(th), ct = Math.cos(th);
+      var offX = cy0 * st, offY = (cy0 + (lieY - cy0) * st * st) - cy0 * ct;
+      var cyw = Math.cos(this.yaw), syw = Math.sin(this.yaw);
+      this.tr[0][0] += offX * cyw; this.tr[0][1] += offY; this.tr[0][2] += -offX * syw;
+      var fw = M.sat(fa);
+      this.addPose('side', M.ease(fw));
+      // the legs on the top side hang a little lower / further forward than the ones lying on the grass
+      var up = fsg > 0 ? 'L' : 'R', lo = fsg > 0 ? 'R' : 'L';
+      this.addRot('thigh' + up, -10 * fw, 0, -fsg * 9 * fw); this.addRot('thigh' + lo, 6 * fw, 0, -fsg * 4 * fw);
+      this.addRot('arm' + up, -12 * fw, 0, -fsg * 12 * fw); this.addRot('arm' + lo, 8 * fw, 0, -fsg * 5 * fw);
+      // the head does not roll all the way with the body: it rests on one cheek, upper eye to the sky
+      this.addRot('neck', 0, fsg * 4 * fw, -fsg * 17 * fw); this.addRot('head', 0, fsg * 7 * fw, -fsg * 26 * fw);
+      // a dreaming hind foot
+      if (c.footTwitch > 0.01) {
+        var ft = Math.sin(time * 34) * c.footTwitch;
+        this.addRot('foot' + up, 14 * ft, 0, 0); this.addRot('shin' + up, -8 * ft, 0, 0);
+      }
+    } else this.flopRoll = 0;
+
     // ---- lean: stretch the front of the body toward something (world vector, cm) ----
     {
       var cyl = Math.cos(-this.yaw), syl = Math.sin(-this.yaw);
@@ -316,9 +402,10 @@
     // ---- breathing: quick shallow flank flutter ----
     this.breathPh += dt * c.breath * 2 * Math.PI * 1.25;
     var br = Math.sin(this.breathPh) * 0.5 + 0.5;
-    var bs = 1 + 0.022 * br;
-    this.sc[BI.spine][0] *= bs; this.sc[BI.spine][1] *= 1 + 0.012 * br;
-    this.sc[BI.chest][0] *= 1 + 0.012 * br;
+    this.breathAmp = M.damp(this.breathAmp, c.breathAmp, 3, dt);
+    var bs = 1 + 0.022 * br * this.breathAmp;
+    this.sc[BI.spine][0] *= bs; this.sc[BI.spine][1] *= 1 + 0.012 * br * this.breathAmp;
+    this.sc[BI.chest][0] *= 1 + 0.012 * br * this.breathAmp;
 
     // ---- digging: forepaws scrabble alternately, body judders ----
     if (c.digRate > 0.01 && this.w.dig > 0.3) {
@@ -577,5 +664,6 @@
 
   Rabbit.POSES = POSES;
   Rabbit.HOP_KEYS = HOP_KEYS;
+  Rabbit.LEAP_KEYS = LEAP_KEYS;
   A.Rabbit = Rabbit;
 })();
