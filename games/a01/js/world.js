@@ -249,13 +249,13 @@ vec3 floorAlb(vec2 p, float z, out float tilt, out float blur){
 }
 // where the animal has been digging: x = bare scraped earth, y = inside a dig site's own mesh
 vec2 digMask(vec2 p){
-  float k = 0.0, cut = 0.0;
-  float nz = vn(p*0.8+3.1)*0.65 + vn(p*2.6)*0.35;
+  float k = 0.0, cut = 0.0, nz = -1.0;
   for (int i=0;i<${NSITE};i++){
     vec4 s = u_site[i]; if (s.z <= 0.0) continue;
     vec2 d = p - s.xy; float r2 = dot(d,d); if (r2 > 36.0) continue;
+    if (nz < 0.0) nz = (vn(p*0.8+3.1)*0.65 + vn(p*2.6)*0.35 - 0.5)*1.1 + (vn(p*5.3)-0.5)*0.5 + 2.0;      // the crumbly edge: only worked out near a site
     float r = sqrt(r2);
-    k = max(k, (1.0 - smoothstep(s.w-0.3, s.w, r + (nz-0.5)*1.1 + (vn(p*5.3)-0.5)*0.5)) * step(0.01, s.w));
+    k = max(k, (1.0 - smoothstep(s.w-0.3, s.w, r + nz - 2.0)) * step(0.01, s.w));
     if (r < ${(SITE_R - 0.3).toFixed(2)}) cut = 1.0;
   }
   return vec2(k, cut);
@@ -280,7 +280,7 @@ void main(){
   if (dm.y > 0.5) discard;                                          // a dig site draws its own patch of floor here
   float tilt, blur;
   vec3 alb = floorAlb(p, v_p.z, tilt, blur);
-  alb = mix(alb, soilCol(p), dm.x);
+  if (dm.x > 0.002) alb = mix(alb, soilCol(p), dm.x);
   vec3 N = normalize(vec3(tilt*0.5, 1.0, tilt*0.3));
   vec3 c = floorLit(v_p, alb, N, blur, 1.0);
   float far = smoothstep(90.0, 380.0, -v_p.z + 0.0);
