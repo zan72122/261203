@@ -11,6 +11,11 @@
   const smin = (a, b, k) => { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return lerp(b, a, h) - k * h * (1 - h); };
   // 岸からの距離（陸側が正）
   T.dLand = (x, z) => smin(T.shoreZ(x) - z, T.bayX(z) - x, 0.5);
+  // 巣の場所 [x, z] と、そのすぐ奥の雪のこぶ [x, z, 高さ, 広がり]。
+  // 観客の目は水面の高さなので、平らな所に石の輪を置くと線にしか見えない。
+  // こぶの手前の斜面に巣をのせて、輪がこちらへ少し傾いて見えるようにする。
+  T.NESTS = [[-1.05, -3.25], [0.1, -1.78]];
+  T.MOUNDS = [[-1.05, -3.59, 0.11, 0.46], [0.1, -2.1, 0.15, 0.46]];
   T.h = (x, z) => {
     const dA = T.dLand(x, z);
     let yA;
@@ -20,6 +25,10 @@
       const hx = (x + 2.3) / 1.5, hz = (z + 4.7) / 1.25;
       yA += 0.5 * Math.exp(-(hx * hx + hz * hz)) * smooth(0.2, 1.3, dA);
       yA += (A.fbm(x * 1.9 + 3, z * 1.9 + 7, 3) - 0.47) * 0.05 * smooth(0.08, 0.6, dA);
+      for (let i = 0; i < T.MOUNDS.length; i++) {
+        const m = T.MOUNDS[i], mx = x - m[0], mz = z - m[1], d2 = (mx * mx + mz * mz) / (m[3] * m[3]);
+        if (d2 < 9) yA += m[2] * Math.exp(-d2) * smooth(0.05, 0.35, dA);
+      }
     } else {
       yA = -1.25 * (1 - Math.exp(dA * 0.95));
       yA += (A.fbm(x * 1.3 + 11, z * 1.3 + 5, 3) - 0.5) * 0.07 * smooth(0, -0.7, dA);
