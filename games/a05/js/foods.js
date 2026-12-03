@@ -345,15 +345,15 @@
   // ---- a mouthful of long grass for the nest: a sheaf held crosswise in the teeth (local +X = the rabbit's left).
   // Every blade carries its own "along" value, so the same mesh can show a third, two thirds or a whole mouthful.
   function makeSheaf(rnd) {
-    var m = new MeshB(), N = 60, SEG = 3;
+    var m = new MeshB(), N = 76, SEG = 3;
     for (var k = 0; k < N; k++) {
       var sgn = k % 2 ? 1 : -1;
       var along = 1 - (k + 0.5) / N;
-      var L = 5.5 + rnd() * 5.5, w = 0.26 + rnd() * 0.2;
+      var L = (k % 4 === 3 ? 3.2 : 5.5) + rnd() * 5.5, w = 0.3 + rnd() * 0.22;
       var d = M.norm([sgn, (rnd() - 0.42) * 0.95, (rnd() - 0.3) * 0.75]);
       // each blade starts a little on the far side of the mouth, so the middle is a thick wad
       var start = [-sgn * (0.5 + rnd() * 1.3), (rnd() - 0.5) * 0.8, (rnd() - 0.5) * 1.0];
-      var droop = 0.4 + rnd() * 1.0, g = 0.8 + rnd() * 0.5;
+      var droop = 0.4 + rnd() * 1.0, g = 0.62 + rnd() * 0.42;
       var side = M.norm(M.cross(d, [0.2 * (rnd() - 0.5), 1, 0.5 * (rnd() - 0.5)]));
       var nrm = M.norm(M.cross(side, d));
       var prev = null;

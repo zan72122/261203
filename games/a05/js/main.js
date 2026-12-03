@@ -231,7 +231,7 @@ window.A05.boot = function () {
     autoBinkyAt: qs.binky ? parseFloat(qs.binky) : 9, melt: 0,
     flopSide: 1, flopFrom: '', flopIdle: 0, flopDue: false, flopAt: 0, seenFlop: false, lastFlopT: -99, twitchT: 3,
     // nest material: how full the mouth is with grass (0..1), how many trips so far
-    carry: 0, nestTrips: 0, nestPicks: 0
+    carry: 0, nestTrips: 0, nestPicks: 0, nestDue: false, nestAt: 0
   };
 
   function setState(s, sub) { B.state = s; B.t = 0; B.sub = sub || ''; B.subT = 0; }
@@ -343,6 +343,7 @@ window.A05.boot = function () {
     var f = pickFood();
     if (f) { B.food = f; setState('eat', 'approach'); return; }
     B.biteJoy = false;
+    if (B.tunnelWant) { var tw = B.tunnelWant; B.tunnelWant = null; if (B.gameT - B.tunnelWantT < 8) { startTunnel(tw); return; } }
     if (B.nextBinky && !B.hop && !(B.swallowT > 0.3)) { var why = B.afterDig ? 'dig' : 'joy'; B.afterDig = false; startBinky(B.binkyN || 3, why); return; }
     if (B.interest) { setState('investigate'); return; }
     if (!B.digDone && B.gameT > B.autoDigAt && !pointer.down) { startDig(); return; }
@@ -355,7 +356,10 @@ window.A05.boot = function () {
       B.wanderP = clampToField([HOME[0] + 26, 0, HOME[2] - 15]);
     }
     // worn out and content after the big show: over it goes, onto its side
-    if (B.flopDue && B.gameT > B.flopAt && untouched && !B.hop && B.gameT - B.lastTouchT > 2.5) { B.flopDue = false; startFlop('auto'); return; }
+    // (not when the burrow is about to be dug: the flop needs its own quiet moment)
+    if (B.flopDue && B.gameT > B.flopAt && untouched && !B.hop && B.gameT - B.lastTouchT > 2.5 && (B.digDone || B.gameT < B.autoDigAt - 5.5)) { B.flopDue = false; startFlop('auto'); return; }
+    // the burrow is new: straight after the celebration it starts to furnish it
+    if (B.nestDue && B.digDone && B.gameT > B.nestAt && untouched && !B.hop) { B.nestDue = false; startNest(); return; }
 
     B.actT += dt;
     if (B.actT > B.actDur) {
@@ -371,11 +375,12 @@ window.A05.boot = function () {
         return;
       }
       // left in peace: a burst of joy out of nowhere, or a sudden flop in the sun
-      if (calm && !B.hop && B.seenBinky && B.gameT - B.lastShowT > 26 && B.gameT - B.lastFlopT > 8 && Math.random() < 0.22) {
+      var settled = B.gameT - (B.lastTunnelT || 0) > 16;      // not straight after a trip through the burrow
+      if (calm && settled && !B.hop && B.seenBinky && B.gameT - B.lastShowT > 26 && B.gameT - B.lastFlopT > 8 && Math.random() < 0.22) {
         startBinky(Math.random() < 0.5 ? 1 : 2, 'whim');
         return;
       }
-      if (calm && !B.hop && B.seenFlop && B.gameT - B.lastFlopT > 34 && B.gameT - B.lastShowT > 8 && Math.random() < 0.16) {
+      if (calm && settled && !B.hop && B.seenFlop && B.gameT - B.lastFlopT > 34 && B.gameT - B.lastShowT > 8 && Math.random() < 0.16) {
         startFlop('auto');
         return;
       }
@@ -723,7 +728,7 @@ window.A05.boot = function () {
         if (!L.swish && u > 0.3) { L.swish = true; Snd.twirl(L.kind); }
       }
     } else if (B.sub === 'land') {
-      var lastOne = bk.i >= bk.n || (bk.i >= 1 && !!pickFood());
+      var lastOne = bk.i >= bk.n || (bk.i >= 1 && !!pickFood()) || !!B.tunnelWant;
       var Tl = lastOne ? 0.30 : 0.15;
       u = B.subT / Tl;
       c.leap = lastOne ? 0.84 + 0.16 * M.ease(u) : 0.84 + 0.07 * M.sat(u);
@@ -740,7 +745,8 @@ window.A05.boot = function () {
       c.stand = B.subT > 0.12 && B.subT < 0.75 ? 0.42 : 0;
       B.earBack = 0.02;
       if (B.subT > (bk.why === 'bite' ? 0.3 : 1.05)) {
-        if (bk.why === 'dig') { B.flopDue = true; B.flopAt = B.gameT + 1.6; }
+        if (bk.why === 'dig') { B.nestDue = true; B.nestAt = B.gameT + 1.0; }             // a new burrow wants bedding
+        else if (bk.n > 1 && !B.seenFlop && !B.flopDue) { B.flopDue = true; B.flopAt = B.gameT + 1.5; }   // worn out and content
         B.lastShowT = B.gameT;
         setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.4; B.lookP = lookAtCamera();
       }
@@ -793,7 +799,7 @@ window.A05.boot = function () {
       if (B.subT > 0.9 && Math.random() < dt * 0.28) Snd.sigh();
       var stay = B.flopFrom === 'pet' ? 3.4 : 4.4;
       var mustDig = !B.digDone && B.gameT > B.autoDigAt + 8;
-      if (B.flopIdle > stay || (food && B.subT > 0.8 && !B.petting) || mustDig || B.subT > 40) { setSub('up'); Snd.rustle(0.8); }
+      if (B.flopIdle > stay || (food && B.subT > 0.8 && !B.petting) || mustDig || B.tunnelWant || B.subT > 40) { setSub('up'); Snd.rustle(0.8); }
     } else {
       // roll back onto the feet, shake the grass out of the coat
       c.flop = 0; c.breath = 1; c.breathAmp = 1; c.footTwitch = 0;
@@ -804,7 +810,7 @@ window.A05.boot = function () {
       if (sh && !B.flopShook) { B.flopShook = true; Snd.shake(); }
       if (B.subT > 1.2) {
         c.shake = 0; c.fluff = 0; c.lid = 0; B.flopShook = false; B.petting = false; B.petTotal = 0; B.melt = 0;
-        if (B.flopFrom === 'pet' && !food) wantBinky(2);
+        if (B.flopFrom === 'pet' && !food && !B.tunnelWant) wantBinky(2);
         setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.2; B.lookP = lookAtCamera();
       }
     }
@@ -968,7 +974,7 @@ window.A05.boot = function () {
   // ---- nest material: a rabbit furnishing its burrow tears off grass until its mouth is stuffed full
   // (blades sticking out on both sides like a huge moustache) and carries the lot down the hole.
   function startNest() {
-    B.carry = 0; B.nestPicks = 0; B.nestTrips++; B.lastTunnelT = B.gameT; B.interest = null;
+    B.carry = 0; B.nestPicks = 0; B.nestTrips++; B.lastTunnelT = B.gameT; B.interest = null; B.nestDue = false;
     setState('nest', 'pick');
     earsAlert(null);
   }
@@ -1007,6 +1013,9 @@ window.A05.boot = function () {
   // later trips through the burrow
   function startTunnel(from) {
     if (!B.digDone || B.state === 'tunnel' || B.state === 'emerge' || B.state === 'dig') return;
+    // in mid-leap or flat on its side: it lands / gets up first, then goes
+    if (B.state === 'binky' || B.state === 'flop') { B.tunnelWant = from; B.tunnelWantT = B.gameT; return; }
+    B.tunnelWant = null;
     B.tunnelFrom = from; B.tunnelTo = (from === HOLE_A) ? HOLE_B : HOLE_A; B.lastTunnelT = B.gameT;
     setState('tunnel', 'go');
   }
@@ -1271,6 +1280,7 @@ window.A05.boot = function () {
     var c = rabbit.ctl;
     c.dig = 0; c.digRate = 0; c.lid = 0; c.jawOpen = 0; c.earFlick = Math.max(0, c.earFlick - dt * 2.2);
     if (B.state !== 'flop') { c.flop = 0; c.breath = 1; c.breathAmp = 1; c.footTwitch = 0; }
+    if (B.state !== 'binky' && c.leap >= 0) endBinkyPose();
     cam.kAt = 0; cam.kFov = 0; B.earSpread = 0;
     switch (B.state) {
       case 'idle': idleUpdate(dt); break;
@@ -1353,6 +1363,7 @@ window.A05.boot = function () {
     } else if (B.state === 'tunnel') {
       var th = B.sub === 'under' ? B.tunnelTo : B.tunnelFrom;
       focus = [th[0] * 0.8, 8, th[1] - 10]; fov = 36;
+      if (B.carry > 0.01 && B.sub === 'go') { focus = [M.lerp(rp[0], th[0], 0.5) * 0.8, 8, M.lerp(rp[2], th[1], 0.5) - 10]; cam.kAt = 5; cam.kFov = 4.5; }
     } else if (B.state === 'eat' && B.food && (B.food.state === 'mouth' || B.sub === 'handchew')) {
       var hp = headPos();
       focus = [hp[0] * 0.85, hp[1] - 2.5, hp[2] - 12]; fov = 25;
