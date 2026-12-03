@@ -96,7 +96,7 @@
     const th = Math.acos(M.clamp(d[1], -1, 1)), ph = Math.atan2(d[2], d[0]), f = th / thetaMaxJ(pose, ph);
     return f <= 1.08 ? Hog.canon(Math.min(f, 1), ph) : null;
   };
-  Hog.tipHeight = (pose) => SPINE_LEN * M.lerp(0.50, 0.90, M.clamp(pose.erect, 0, 1));
+  Hog.tipHeight = (pose) => SPINE_LEN * M.lerp(0.50, 0.74, M.clamp(pose.erect, 0, 1));
 
   // ---- froth (self-anointing): how much has been licked onto each spine, and the blobs that sit on top ----
   // Everything is kept in a fixed "canonical" direction per spine so it stays put while the body curls or twists.
@@ -199,7 +199,7 @@
       }
       for (let k = 0; k < 12; k++) add([LH * (0.89 + fr() * 0.11), -0.040 - fr() * 0.038, (fr() - 0.5) * 0.066], 0.017 + fr() * 0.022, fr() * 0.55);
       for (let k = 0; k < 12; k++) add([LH * (0.74 + fr() * 0.20), -0.074 - fr() * 0.040, (fr() - 0.5) * 0.080], 0.019 + fr() * 0.024, 0.28 + fr() * 0.58);
-      const m = Mesh.sphere(11, 7); B.blob = Mesh.build(m.verts, m.idx);
+      const m = Mesh.sphere(14, 9); B.blob = Mesh.build(m.verts, m.idx);
       B.foamInst = gl.createBuffer();
     }
     // ---- tongue: rebuilt every frame it is out (a few rings along a curve from the mouth to wherever it reaches) ----

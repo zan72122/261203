@@ -190,7 +190,7 @@
       // let go: it drops; a mere tap makes it hop and give off a fresh puff of scent
       const tap = p.moved < 14;
       scent.st = 'drop'; scent.vel = [0, tap ? 3.3 : 0, 0];
-      if (tap) { scent.puff = 14; SND('pof', 0.6); }
+      if (tap) { if (scent.fresh) scent.puff = 14; SND('pof', 0.6); }
     } else if (p.role === 'toy') {
       toy.grab = false; const v = p.vel || [0, 0], sp = Math.hypot(v[0], v[1]), k = sp > 3.2 ? 3.2 / sp : 1;
       toy.vel = [v[0] * k, 0, v[1] * k];
@@ -486,7 +486,7 @@
   // ---------- the flower: a strange new smell that drifts in on the breeze ----------
   function scentCalls() { return scent.on && scent.fresh && scent.st !== 'leave' && H.curl < 0.1; }
   function scentWake() {       // handled again after a while: the smell is strong and new once more
-    if (!scent.fresh && H.mode !== 'anoint' && time - stats.anointEnd > 20) scent.fresh = true;
+    if (!scent.fresh && H.mode !== 'anoint' && time - stats.anointEnd > 12) scent.fresh = true;
   }
   function standBy(p, r) { const dx = H.x - p[0], dz = H.z - p[2], d = Math.hypot(dx, dz) || 1; return [p[0] + dx / d * r, p[2] + dz / d * r]; }
   const scentH = () => [Math.sin(scent.az), 0, Math.cos(scent.az)];
@@ -593,7 +593,7 @@
     } else if (H.sub === AN.SNIFF) {      // sniff, sniff, sniff
       halt(dt); H.look = sp; H.lookK = 1; H.sniffTo = 1; H.pitchTo = -0.05;
       if (sd > reach + 0.30 || sd < reach - 0.30) { H.sub = AN.GO; H.st = 0; return; }
-      if (H.st > 1.5) { H.sub = AN.LICK; H.st = 0; an.licks = 0; }
+      if (H.st > 1.5) { H.sub = AN.LICK; H.st = 0; an.licks = 0; for (const w of wisps) w.max = Math.min(w.max, w.life + 0.3); }
     } else if (H.sub === AN.LICK) {       // a few long licks
       halt(dt); H.look = [sp[0], sp[1] + 0.05, sp[2]]; H.lookK = 1; H.sniffTo = 0.3; H.pitchTo = -0.05;
       if (sd > reach + 0.32 || sd < reach - 0.32) { H.sub = AN.GO; H.st = 0; return; }

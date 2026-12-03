@@ -183,7 +183,7 @@ void main(){
   vec3 p = wroot + wD * len * aQ.x;
   float fo = smoothstep(uFoamFade, uFoamFade + 0.25, aFoam) * step(0.004, aFoam);
   float coat = fo * smoothstep(0.04, 0.40, aQ.x);
-  p += ribbonSide(p, wD) * aQ.y * (aQ.z * (1.0 + 1.5 * coat) + 0.55 * coat * step(aQ.x, 0.99)) * uSpineW * (0.7 + 0.3 * aS0.z);
+  p += ribbonSide(p, wD) * aQ.y * aQ.z * (1.0 + 1.8 * coat) * uSpineW * (0.7 + 0.3 * aS0.z);
   vW = p; vT = wD;
   vA = vec4(aQ.x, aQ.y, aS1.z, aS1.w);
   vB = vec4(mix(0.20, 0.50, ep), aS0.w, ep, fo);
