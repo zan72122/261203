@@ -29,7 +29,7 @@
 
   // ---------- 世界
   function makeWorld() {
-    const bucket = { x: 0.2, z: -2.5 };
+    const bucket = { x: 0.43, z: -2.62 };     // 手前の巣と重ならないよう、少し右奥へ
     bucket.y = T.h(bucket.x, bucket.z) - 0.012;
     W = {
       t: 0, penguins: [], fish: [], bucket, props: [],
@@ -37,10 +37,13 @@
       lastInput: -99, inputs: 0, shows: 0,
     };
     W.claimFish = claimFish; W.onEat = onEat; W.countWater = countWater; W.randomWater = randomWater;
-    W.penguins.push(new A.Penguin(0, { x: -0.5, z: -2.0, yaw: 0.3, size: 1.0 }));
-    W.penguins.push(new A.Penguin(1, { x: -1.0, z: -2.9, yaw: 0.5, size: 0.93 }));
+    // 0番: 奥の巣（となりの巣）の持ち主で、最初の見せ場の主役。 1番: 手前の巣を作っている
+    W.penguins.push(new A.Penguin(0, { x: -1.56, z: -3.12, yaw: 1.4, size: 1.0 }));
+    W.penguins.push(new A.Penguin(1, { x: -0.55, z: -1.9, yaw: -1.35, size: 0.93 }));
     W.penguins.push(new A.Penguin(2, { mode: 'swim', x: 1.3, y: -0.4, z: -1.5, yaw: -0.6, size: 1.05 }));
     for (const p of W.penguins) views.push({ buf: p.buf, wet: 0, puff: 0, blink: 0, groundY: 0, blob: p.blob });
+    A.Nest.init();
+    W.nests = A.Nest.nests;
     // バケツと取っ手、中の魚
     const bm = M.create();
     const ca = Math.cos(0.6), sa = Math.sin(0.6);
@@ -55,6 +58,7 @@
       setMat(m, X, Y, Z, bucket.x + Math.cos(yaw) * 0.05 + b[0] * 0.3, bucket.y + 0.235, bucket.z + Math.sin(yaw) * 0.05, FISH_S);
       W.bucketProps.push({ kind: 0, m, wiggle: 0 });
     }
+    A.Eco.update(0, W);          // 巣の持ち主を決めてから、最初の一歩
     for (const p of W.penguins) p.update(1 / 60, W);
   }
   function countWater() { let n = 0; for (const p of W.penguins) if (p.mode !== 'land' && p.mode !== 'prone') n++; return n; }
@@ -68,11 +72,12 @@
   }
   function fishScore(p, f) {
     if (f.water && p.id === 0 && D.shows === 0 && W.t > 8) return 1e9;   // 最初の見せ場の主役は陸で待つ
+    if (A.Molt && A.Molt.active(p)) return 1e9;                // 換羽のあいだは水に入らず、何も食べない
     const tx = f.state === 'fly' ? f.tgt[0] : f.pos[0], tz = f.state === 'fly' ? f.tgt[2] : f.pos[2];
     const onLand = p.mode === 'land' || p.mode === 'prone';
     const px = onLand ? p.x : p.c3[0], pz = onLand ? p.z : p.c3[2];
     let s = Math.hypot(tx - px, tz - pz);
-    if (f.water && onLand) s += 1.4;
+    if (f.water && onLand) s += 1.4 + (p.plan[0] && p.plan[0].type === 'pick' ? 1.2 : 0);   // 石を取りに行く途中なら、水の魚はほかのペンギンにまかせる
     if (!f.water && !onLand) s += 1.4;
     return s;
   }
@@ -84,13 +89,14 @@
       const s = fishScore(p, f);
       if (s >= bs) continue;
       let nearer = false;
-      for (const o of W.penguins) if (o !== p && !o.busy() && fishScore(o, f) < s - 0.01) { nearer = true; break; }
+      for (const o of W.penguins) if (o !== p && !o.busy() && !(o.workT > 0) && fishScore(o, f) < s - 0.01) { nearer = true; break; }
       if (!nearer) { bs = s; best = f; }
     }
     return best;
   }
   function onEat(p) {
     p.pant = Math.min(1, p.pant + 0.4);
+    if (A.Eco) A.Eco.onEat(p);
     // まわりのペンギンがちらっと見る
     for (const o of W.penguins) if (o !== p) { o.gazePt = p.P.out.head; o.gazeT = rr(0.6, 1.4); }
   }
@@ -234,7 +240,7 @@
       const late = t - D.nextShow;
       let hero = null;
       const order = D.shows === 0 ? [0, 1, 2] : [1, 2, 0].sort(() => rnd() - 0.5);
-      for (const i of order) { const p = W.penguins[i]; if (!p.busy() || late > 7) { hero = p; break; } }
+      for (const i of order) { const p = W.penguins[i]; if (A.Molt && A.Molt.active(p)) continue; if (!p.busy() || late > 7) { hero = p; break; } }
       if (hero) startShow(hero);
     }
     if (W.show && !W.show.hero.lock) { W.show = null; D.nextShow = t + rr(55, 80); }
@@ -256,6 +262,7 @@
   // ---------- 画面の点 → 世界の点
   function landSpot(x, z) {
     const p = T.clampLand([x, z]);
+    A.Nest.pushOut(p, 0.1);      // 石の巣の中には落とさない
     // バケツやペンギンの真下には落とさない
     const bx = p[0] - W.bucket.x, bz = p[1] - W.bucket.z, bd = Math.hypot(bx, bz);
     if (bd < 0.42) { const k = bd < 1e-3 ? 1 : 0.42 / bd; p[0] = W.bucket.x + (bd < 1e-3 ? 0.42 : bx * k); p[1] = W.bucket.z + bz * k; T.clampLand(p); }
@@ -313,6 +320,8 @@
   function npos(e) { const r = canvas.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]; }
   function tapPenguin(p) {
     if (p.lock) { p.pant = 1; if (A.Audio) A.Audio.chirp(p.size); return; }
+    if (p.mode === 'prone' && p.inNest) { p.pant = 1; p.gazePt = A.VIEW; p.gazeT = 1.8; if (A.Audio) A.Audio.chirp(p.size); return; }   // 巣にすわっている: こちらを見て鳴く
+    A.Molt.poke(p);        // 換羽の最中なら、古い羽がぱらぱら抜ける
     if (p.mode === 'land') {
       const s = p.plan[0];
       if (s && (s.type === 'eat' || (s.type === 'act' && s.name === 'react'))) return;
@@ -326,13 +335,37 @@
   }
   function petPenguin(p) {
     if (p.lock) return;
+    A.Molt.poke(p);
     if (p.mode === 'land') {
       const s = p.plan[0];
       if (s && s.type === 'act' && s.name === 'pet') return;
       if (s && s.type === 'eat') return;
-      p.setPlan([{ type: 'act', name: 'pet', dur: 1.4 }, { type: 'act', name: 'preen', dur: rr(2.4, 3.6) }]);
+      const pl = [{ type: 'act', name: 'pet', dur: 1.4 }];
+      if (!p.carry) pl.push({ type: 'act', name: 'preen', dur: rr(2.4, 3.6) });     // 石をくわえているときは、なでられたあと そのまま運ぶ
+      p.setPlan(pl);
       if (A.Audio) A.Audio.coo(p.size);
     } else if (p.mode === 'swim') tapPenguin(p);
+    else if (p.inNest) tapPenguin(p);
+  }
+  // 石の巣・小石の浜に指がふれたか
+  function hitEco(nx, ny) {
+    const px = nx * cssW, py = ny * cssH, NS = A.Nest;
+    for (const n of NS.nests) {
+      const a = R.project(n.x, n.y0 + 0.07, n.z);
+      if (a[2] < 0.3) continue;
+      const rx = (0.27 * cssW * 0.5) / (a[2] * R.cam.tanH), ry = rx * 0.6;
+      const dx = (px - a[0] * cssW) / rx, dy = (py - a[1] * cssH) / ry;
+      if (dx * dx + dy * dy < 1) return n;
+    }
+    const P = NS.patch, a = R.project(P.x, T.h(P.x, P.z), P.z);
+    const rx = ((P.rx + 0.06) * cssW * 0.5) / (a[2] * R.cam.tanH), ry = rx * 0.42;
+    const dx = (px - a[0] * cssW) / rx, dy = (py - a[1] * cssH) / ry;
+    return dx * dx + dy * dy < 1 ? 'patch' : null;
+  }
+  function tapEco(nx, ny) {
+    const e = hitEco(nx, ny);
+    if (!e) return false;
+    return e === 'patch' ? A.Eco.tapPatch(W) : A.Eco.tapNest(e, W);
   }
   function onDown(e) {
     e.preventDefault();
@@ -365,6 +398,7 @@
     if (e.type === 'pointercancel') return;
     if (!rec.mode && rec.moved < 18 && held < 0.7) {
       if (rec.peng) tapPenguin(rec.peng);
+      else if (tapEco(rec.x, rec.y)) { /* 巣・小石の浜: 持ち主が石を取りに行く */ }
       else {
         const pk = pick(rec.x, rec.y);
         if (pk.water) throwFish(pk.p[0], 0, pk.p[2], true);
@@ -408,7 +442,10 @@
   function step(dt) {
     W.t += dt; time += dt;
     director(dt);
+    A.Eco.update(dt, W);
+    A.Molt.update(dt, W);
     for (const p of W.penguins) p.update(dt, W);
+    A.Nest.update(dt);
     updateFish(dt);
     FX.update(dt, time);
     if (A.Audio) A.Audio.update(dt);
@@ -418,6 +455,7 @@
     for (let i = 0; i < W.penguins.length; i++) {
       const p = W.penguins[i], v = views[i];
       v.wet = p.wet; v.puff = p.P.puff; v.blink = p.blinkOut || 0; v.groundY = p.groundY;
+      v.molt = p.moltAmt || 0; v.shed = p.moltShed || 0;
     }
     const props = scene.props;
     props.length = 0;
@@ -427,6 +465,7 @@
     scene.sway[0] = 0.012 * Math.sin(time * 0.31) + 0.006 * Math.sin(time * 0.83 + 1);
     scene.partCount = FX.fill();
     scene.slosh = FX.slosh;
+    A.Nest.flush();
     R.frame(scene);
   }
   let slowAcc = 0, slowN = 0;
@@ -483,7 +522,7 @@
     // デバッグ・撮影用
     window.__a04 = {
       W, D, step(sec, h) { const n = Math.round(sec / (h || 1 / 60)); for (let i = 0; i < n; i++) step(h || 1 / 60); render(); return W.t; },
-      render, pick, throwFish, startShow, tapPenguin, petPenguin,
+      render, pick, throwFish, startShow, tapPenguin, petPenguin, tapEco, hitEco, R,
       sim(dt) { step(dt); },
       tick(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { updatePointers(); step(1 / 60); } render(); return W.t; },
       stop() { running = false; }, go() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } },
