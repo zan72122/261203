@@ -208,7 +208,7 @@
     tgt[0] = sl.x; tgt[1] = sl.y + 0.035; tgt[2] = sl.z;
     bend(this, tgt, s, dt);
     const md = Math.hypot(peb.pos[0] - sl.x, peb.pos[1] - tgt[1], peb.pos[2] - sl.z);
-    if ((s.u > 0.3 && md < 0.045) || s.u > 0.95) { N.release(peb, sl); s.ph = 3; s.u = 0; s.fb = 0; }
+    if ((s.u > 0.3 && md < 0.045) || s.u > 0.95) { N.release(peb, sl); this.workT = 0; s.ph = 3; s.u = 0; s.fb = 0; }
     return false;
   };
 
@@ -443,7 +443,10 @@
       if (Eco.sneak && !p.lock && p.mode !== 'prone' && p.mode !== 'air') { p.plan = [{ type: 'cruise', dur: rr(7, 11) }]; return true; }
       return false;
     }
-    if (p.mode !== 'land') return false;
+    if (p.mode !== 'land') {
+      if (p.mode === 'swim' && p.workT > 0 && !W.show) { p.plan = [{ type: 'walk', x: n.watch[0], z: n.watch[1], v: 0.45 }]; return true; }   // 食べ終わったら、巣作りにもどる
+      return false;
+    }
     if (p.carry) { p.plan = [{ type: 'place', nest: n }]; return true; }
     if (p.inNest) return false;
     // 奥の巣のあたりは少し高い。本当の坂の上（巣から遠い）だけ、今までどおり腹すべりで下りる
@@ -493,6 +496,7 @@
     if (rnd() < want) {
       const pl = tripPlan(p, W, 0);
       if (pl) { p.plan = pl; if (p.eager > 0) p.eager--; return true; }
+      p.workT = 0;
     }
     if (n.count > 3 && rnd() < (act ? 0.22 : 0.08)) { p.plan = [{ type: 'inspect', nest: n }]; return true; }
     if (high || (act && !n.complete)) { // 巣のそばで ひと休み（作っている最中は、泳ぎには行かない）
@@ -522,6 +526,13 @@
     p.pant = Math.min(1, p.pant + 0.3);
     if (Au()) Au().chirp(p.size);
     return true;
+  };
+  // 魚を食べたら、次は石をひとつ運ぶ（魚をたくさん投げてもらっても、巣作りが止まらないように。魚はほかのペンギンが食べに来る）
+  Eco.onEat = function (p) {
+    const n = p.nest;
+    if (!n || Eco.active !== p || n.complete || N.pending(n) >= n.cap) return;
+    p.workT = 28;                  // 石を置いたら 0 にもどる（place）。運べる石がないときも 0（idle）
+    if (!(p.eager > 0)) p.eager = 1;
   };
   Eco.tapPatch = function (W) {
     if (!N.looseCount()) return false;
@@ -561,6 +572,7 @@
     }
     for (const p of W.penguins) {
       if (p.carry && (p.lock || p.mode !== 'land')) N.drop(p.carry, p.x, p.z);
+      if (p.workT > 0) p.workT -= dt;
       const st = p.plan[0];
       if (p.inNest && (p.mode === 'swim' || p.mode === 'air' || (Math.hypot(p.x - p.inNest.x, p.z - p.inNest.z) > 0.46 && !(st && st.type === 'nestin')))) p.inNest = null;
     }

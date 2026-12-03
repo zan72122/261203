@@ -193,7 +193,7 @@
     this.fishT -= dt;
     if (this.fishT <= 0) {
       this.fishT = 0.25;
-      if (!this.busy()) { const f = W.claimFish(this); if (f) this.planForFish(f); }
+      if (!this.busy() && !(this.workT > 0)) { const f = W.claimFish(this); if (f) this.planForFish(f); }   // workT: 食べたあと、石をひとつ運ぶまで（eco.js）
     }
     if (!this.plan.length) this.idlePlan(W);
     const s = this.plan[0];

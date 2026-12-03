@@ -88,13 +88,14 @@
       const s = fishScore(p, f);
       if (s >= bs) continue;
       let nearer = false;
-      for (const o of W.penguins) if (o !== p && !o.busy() && fishScore(o, f) < s - 0.01) { nearer = true; break; }
+      for (const o of W.penguins) if (o !== p && !o.busy() && !(o.workT > 0) && fishScore(o, f) < s - 0.01) { nearer = true; break; }
       if (!nearer) { bs = s; best = f; }
     }
     return best;
   }
   function onEat(p) {
     p.pant = Math.min(1, p.pant + 0.4);
+    if (A.Eco) A.Eco.onEat(p);
     // まわりのペンギンがちらっと見る
     for (const o of W.penguins) if (o !== p) { o.gazePt = p.P.out.head; o.gazeT = rr(0.6, 1.4); }
   }
