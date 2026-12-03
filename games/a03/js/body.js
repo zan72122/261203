@@ -242,7 +242,7 @@
     var wOrder = 0.05 + (0.36 - 0.12 * head) * up + 0.2 * H.smooth(-6.5, 4.0, z) + 0.4 * head;
     wOrder += (H.noise3(x * 0.55 + 31, y * 0.55 + 7, z * 0.55 + 13) - 0.5) * 0.62 + (n2 - 0.5) * 0.16;
     wOrder = H.clamp(Math.max(wOrder, stripe * 0.9, crown * 0.82), 0.03, 0.97);
-    var wAmt = 1 - 0.2 * stripe - 0.08 * crown;      // 背中の線は冬もうっすら残る
+    var wAmt = 1 - 0.6 * stripe - 0.25 * crown;      // 背中の線は冬もうっすら残る
     // 毛の長さ
     var len = 1.12 + H.smooth(-1, -5, z) * 0.22 + white * (1 - head) * 0.12;
     len = H.lerp(len, 0.62, head);

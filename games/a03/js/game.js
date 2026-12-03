@@ -748,6 +748,11 @@
     var wc = this.props.wheelCenter();
     var tw = sph(wc, L.wheelR + 0.6); if (tw > 0) return { kind: 'wheel' };
     var th2 = sph([L.house[0], L.house[1] + 4, L.house[2]], 6.6); if (th2 > 0) return { kind: 'house' };
+    // 空（奥の壁より上＝窓や部屋が見えるところ）：次の季節を呼ぶ
+    if (ray.d[2] < -0.01 && this.canCallSeason()) {
+      var tz = (H.FLOOR.z0 - ray.o[2]) / ray.d[2];
+      if (ray.o[1] + ray.d[1] * tz > 10.8) return { kind: 'sky' };
+    }
     // 床
     var gy = 0.45, tg = (gy - ray.o[1]) / ray.d[1];
     if (ray.d[1] > -0.01 || tg < 0 || tg > 140) { tg = 70; }
@@ -787,6 +792,7 @@
       else if (hit.kind === 'wheel') { g.request = 'wheel'; g.poke(L.wheel); }
       else if (hit.kind === 'sand') { g.request = 'sand'; g.poke(L.sand); }
       else if (hit.kind === 'house') { g.request = 'house'; g.poke(L.hoard); }
+      else if (hit.kind === 'sky') { g.startSeason(); }
       else if (hit.kind === 'bowl') {
         // 皿に種をざらざら入れる
         var n = 0; for (var i = 0; i < 12; i++) { var s = g.addBowlSeed(true); if (s) { s.p[1] += i * 1.3; n++; } }

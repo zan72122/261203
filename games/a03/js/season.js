@@ -12,16 +12,17 @@
     SUMMER: { elev: E0, sun: [2.5, 2.2, 1.8], rim: [0.9, 0.95, 1.1], sky: [0.46, 0.52, 0.62], gnd: [0.36, 0.28, 0.19], exp: 1.0, room: 1.0 },
     SUNSET: { elev: 0.3, sun: [2.3, 1.25, 0.6], rim: [0.7, 0.6, 0.8], sky: [0.42, 0.38, 0.5], gnd: [0.3, 0.22, 0.17], exp: 0.95, room: 0.8 },
     DUSK: { elev: 0.25, sun: [0.25, 0.3, 0.5], rim: [0.4, 0.5, 0.85], sky: [0.26, 0.32, 0.52], gnd: [0.16, 0.18, 0.28], exp: 1.0, room: 0.42 },
-    WINTER: { elev: 0.54, sun: [1.8, 1.84, 2.02], rim: [0.95, 1.05, 1.3], sky: [0.48, 0.57, 0.74], gnd: [0.42, 0.47, 0.6], exp: 0.86, room: 1.0 },
+    WINTER: { elev: 0.54, sun: [1.72, 1.76, 1.94], rim: [0.95, 1.05, 1.3], sky: [0.48, 0.57, 0.74], gnd: [0.42, 0.47, 0.6], exp: 0.8, room: 1.0 },
     DAWN: { elev: 0.42, sun: [3.0, 2.2, 1.4], rim: [1.1, 0.9, 0.8], sky: [0.56, 0.5, 0.52], gnd: [0.44, 0.36, 0.3], exp: 1.0, room: 1.1 }
   };
   // 合図の流れ（秒, 光の型）
   var KEY_COLD = [[0, 'SUMMER'], [1.3, 'SUNSET'], [2.5, 'DUSK'], [3.3, 'DUSK'], [5.6, 'WINTER']];   // 日が短くなる → 雪の朝
   var KEY_WARM = [[0, 'WINTER'], [1.8, 'DAWN'], [3.0, 'DAWN'], [5.2, 'SUMMER']];                    // あたたかい朝日 → 雪どけ
   // 生え変わりの3段階（合図からの秒）
-  var STAGE_T = [6.6, 8.9, 11.2], STAGE_LEN = 1.2, SHOW_END = 14.6;
+  var STAGE_T = [6.6, 9.1, 11.6], STAGE_LEN = 1.2, SHOW_END = 15.2;
   var MOLT_COLD = [0, 0.36, 0.7, 1], MOLT_WARM = [1, 0.66, 0.3, 0];
-  var FIRST = 31, HOLD = 78;   // 最初の合図までの秒、季節の長さ
+  // 最初の合図は、無操作なら「頬袋の種を巣に出しおえて毛づくろいしている」ころ（約28.5秒）に来る
+  var FIRST = 28.5, HOLD = 78;   // 最初の合図までの秒、季節の長さ
 
   function ramp(t, a, b) { return H.ease((t - a) / (b - a)); }
 
@@ -55,6 +56,11 @@
     this.ham.molt = cold ? 1 : 0;
   };
 
+  // 空（奥の窓のあたり）をタップしたら、次の季節を呼べる。切りかわりの最中と直後は受けつけない
+  G.prototype.canCallSeason = function () {
+    var S = this.season;
+    return (S.phase === 'warm' || S.phase === 'cold') && this.t - (S.since || 0) > 8 && this.t > 8 && !(H.qs && H.qs.noseason);
+  };
   // 季節を今すぐ切りかえる（合図を出す）
   G.prototype.startSeason = function () {
     var S = this.season;
@@ -78,12 +84,12 @@
     var T = S.sT, cold = S.phase === 'toCold';
     this.applyLight(cold ? KEY_COLD : KEY_WARM, T);
     if (cold) {
-      sc.fall = ramp(T, 2.0, 3.6) * (1 - 0.7 * ramp(T, 9.5, 14.2));   // 雪が降りはじめ、やがて小降りに
+      sc.fall = ramp(T, 2.0, 3.6) * (1 - 0.7 * ramp(T, 10, 15));   // 雪が降りはじめ、やがて小降りに
       sc.snow = ramp(T, 2.8, 6.2);                                     // 床が白くなる
       sc.roomMix = ramp(T, 2.4, 5.2); sc.petal = 0;
     } else {
       sc.fall = 0.3 * (1 - ramp(T, 0, 1.6));
-      sc.petal = ramp(T, 0.8, 2.0) * (1 - ramp(T, 8.5, 13.5));         // 春の合図：花びら
+      sc.petal = ramp(T, 0.8, 2.0) * (1 - ramp(T, 9, 14.5));         // 春の合図：花びら
       sc.snow = 1 - ramp(T, 1.4, 5.6);                                 // 雪どけ
       sc.roomMix = 1 - ramp(T, 1.0, 4.4);
     }
@@ -92,7 +98,7 @@
     for (i = 0; i < 3; i++) m = H.lerp(m, mv[i + 1], ramp(T, STAGE_T[i], STAGE_T[i] + STAGE_LEN));
     ham.molt = m;
     if (S.stage < 3 && T >= STAGE_T[S.stage]) { S.stage++; this.moltBurst(S.stage, cold); }
-    if (T >= SHOW_END) { S.phase = cold ? 'cold' : 'warm'; S.next = this.t + S.hold; S.cue = false; S.cycles++; }
+    if (T >= SHOW_END) { S.phase = cold ? 'cold' : 'warm'; S.next = this.t + S.hold; S.since = this.t; S.cue = false; S.cycles++; }
     this.seasonDebug();
   };
   G.prototype.seasonDebug = function () {   // 検証用：?molt= ?snow= で固定
@@ -166,7 +172,8 @@
       if (S.stage > i) continue;                         // 出おくれたら、過ぎた段はとばす
       yield* this.turnTo(yaws[i], 5.5);
       while (active() && S.stage <= i) yield;
-      yield* this.shake(0.8);
+      yield* this.shake(0.9);
+      while (active() && S.sT < STAGE_T[i] + STAGE_LEN + 0.3) yield;   // 変わったところを、同じ向きのまま少し見せる
     }
     // 3) こちらを向いてすわり、新しい毛をととのえる
     yield* this.turnTo(this.camYaw(0.2), 6);

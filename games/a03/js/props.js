@@ -114,6 +114,15 @@
     this.houseBody = mesh(box(11, 7.6, 9));
     this.houseRoof = mesh(box(12.6, 0.7, 10.6));
     this.unitBox = mesh(box(1, 1, 1));
+    // 屋根につもる雪（角のまるいクッション形）
+    var capS = H.sphere(28, 14), cap = { pos: [], nrm: [], idx: capS.idx };
+    for (i = 0; i < capS.pos.length; i += 3) {
+      var px = capS.pos[i], py = capS.pos[i + 1], pz = capS.pos[i + 2];
+      var wob = 1 + 0.05 * Math.sin(Math.atan2(pz, px) * 5 + 1.3) + 0.03 * Math.sin(Math.atan2(pz, px) * 11);
+      cap.pos.push((px < 0 ? -1 : 1) * Math.pow(Math.abs(px), 0.45) * 6.5 * wob, py > 0 ? Math.pow(py, 0.8) * 1.3 : py * 0.3, (pz < 0 ? -1 : 1) * Math.pow(Math.abs(pz), 0.45) * 5.5 * wob);
+      var cn = V.norm([px * 0.55, (py > 0 ? 0.8 : -0.8) + py * 0.4, pz * 0.55]); cap.nrm.push(cn[0], cn[1], cn[2]);
+    }
+    this.snowCap = mesh(cap);
 
     // 種
     this.seedProg = G.program(SEED_VS, SEED_FS, ['aPos', 'aIPos', 'aIQuat', 'aIPar']);
@@ -184,6 +193,9 @@
     var hp = [L.house[0], L.house[1] - 0.3, L.house[2]];
     mat(4, 0.12, 0.5, 1, c.wood); draw(this.houseBody, M.trs(this.m, hp, qh, ONE));
     mat(4, 0.12, 0.5, 0, c.roof); draw(this.houseRoof, M.trs(this.m, [hp[0], hp[1] + 7.6, hp[2]], qh, ONE));
+    // 冬：屋根に雪がつもる
+    var sn = this.scene.snow;
+    if (sn > 0.03) { var ks = H.ease(sn); mat(7, 0, 0, 0, this.scene.colSnow); draw(this.snowCap, M.trs(this.m, [hp[0], hp[1] + 8.28, hp[2]], qh, [0.82 + 0.18 * ks, ks, 0.82 + 0.18 * ks])); }
   };
 
   Props.prototype.uploadSeeds = function (seeds) {
