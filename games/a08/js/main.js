@@ -21,6 +21,8 @@
   const fx = A8.Fx ? new A8.Fx(G) : null;
   A8.foods = foods; A8.fx = fx;
   A8.app = { G, model, rig, gpu, scene, glider, foods, fx };
+  const home = A8.Home ? new A8.Home(G, scene) : null;
+  A8.home = home; A8.app.home = home;
   A8.care = A8.Care ? new A8.Care(A8.app) : null;
 
   // ---------------- lights ----------------
@@ -365,6 +367,7 @@
     direct(dt);
     glider.update(dt, time);
     if (A8.foods) A8.foods.update(dt, time);
+    if (home) home.update(dt);
     if (A8.fx) A8.fx.update(dt);
     camUpdate(dt, false);
   }
@@ -386,6 +389,7 @@
     };
     scene.drawBackground(fr, cam.blur * num('blur', 30) * (Hd / 1500));
     scene.drawNear(fr);
+    if (home) home.draw(fr);
     if (A8.foods) A8.foods.draw(fr);
     gpu.draw(rig, fr);
     if (A8.fx) A8.fx.draw(fr);

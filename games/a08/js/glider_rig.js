@@ -140,6 +140,19 @@
     const tgt = [base];
     let dir = Q.rot(pq, [-1, 0, 0]);
     const lat = Q.rot(pq, [0, 0, 1]);
+    if (ts.pose) {
+      // an explicit pose (the tail is holding something): a start direction, then a bend at every joint,
+      // integrated in a moving frame so that a steady bend winds into a clean coil.
+      // pit curls toward `up`; yaw swings toward the side the coil faces (dir × up).
+      const tp = ts.pose;
+      let T = V.norm(tp.dir), N = V.tangent(tp.up, T), B = V.cross(T, N);
+      for (let i = 0; i < n; i++) {
+        const yw = tp.yaw ? tp.yaw[i] || 0 : 0, pt = tp.pit ? tp.pit[i] || 0 : 0;
+        if (yw) { const q = Q.axis(N, -yw); T = Q.rot(q, T); B = Q.rot(q, B); }
+        if (pt) { const q = Q.axis(B, pt); T = Q.rot(q, T); N = Q.rot(q, N); }
+        tgt.push(V.mad(tgt[i], T, seg));
+      }
+    } else
     for (let i = 0; i < n; i++) {
       const f = i / (n - 1);
       // droop toward gravity, curl about the lateral axis, sway sideways
@@ -174,9 +187,12 @@
         }
       if (this.tailCollide) for (let i = 1; i <= n; i++) this.tailCollide(this.tail[i].p, 0.9);
     }
-    const up = Q.rot(pq, [0, 1, 0]);
+    // the "up" of each tail bone is carried along the chain, so even a full coil never twists the skin
+    let up = Q.rot(pq, [0, 1, 0]);
     for (let i = 0; i < n; i++) {
-      const d = V.sub(this.tail[i + 1].p, this.tail[i].p);
+      const d = V.sub(this.tail[i + 1].p, this.tail[i].p), dn = V.norm(d);
+      const u2 = V.sub(up, V.mul(dn, V.dot(up, dn)));
+      if (V.len(u2) > 0.05) up = V.norm(u2);
       this.wp[B.tail0 + i] = this.tail[i].p.slice();
       this.wq[B.tail0 + i] = Q.mul(Q.basis(d, up), m.bones[B.tail0 + i].bindQi);
     }
