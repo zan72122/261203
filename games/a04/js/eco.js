@@ -174,7 +174,7 @@
       if (s.u > 0.38) {
         this.poseStand();
         if (n.fresh) { n.fresh = false; for (const st of Eco.restPlan(n, true)) this.plan.push(st); }      // できあがり
-        else if (n.cheer) { n.cheer = false; this.plan.push({ type: 'act', name: 'happy', dur: 1.3 }); }    // 段がそろった
+        else if (n.cheer) { n.cheer = false; this.plan.push({ type: 'act', name: 'happy', dur: 1.3, busy: true }); }    // 段がそろった
         else if (rnd() < 0.3) this.plan.push({ type: 'proud', nest: n, dur: 0.9 });
         return true;
       }
@@ -208,7 +208,7 @@
     tgt[0] = sl.x; tgt[1] = sl.y + 0.035; tgt[2] = sl.z;
     bend(this, tgt, s, dt);
     const md = Math.hypot(peb.pos[0] - sl.x, peb.pos[1] - tgt[1], peb.pos[2] - sl.z);
-    if ((s.u > 0.3 && md < 0.045) || s.u > 0.95) { N.release(peb, sl); this.workT = 0; s.ph = 3; s.u = 0; s.fb = 0; }
+    if ((s.u > 0.3 && md < 0.045) || s.u > 0.95) { N.release(peb, sl); this.workT = 0; s.busy = true; s.ph = 3; s.u = 0; s.fb = 0; }
     return false;
   };
 
