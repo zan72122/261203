@@ -90,6 +90,39 @@
     var t = ctx.currentTime + 0.01;
     for (var i = 0; i < 7; i++) noise(t + i * dur / 7 + Math.random() * 0.05, 0.16 + Math.random() * 0.12, 'bandpass', 2600 + Math.random() * 2600, 0.7, 0.07, (Math.random() - 0.5), 0.04);
   };
+  // hay: dry papery rustling (a pile being poured, somebody pushing through it)
+  Au.hay = function (dur, pan, gain) {
+    if (!Au.on || !ensure()) return;
+    var t = ctx.currentTime + 0.01, n = Math.max(3, Math.round(dur * 9));
+    for (var i = 0; i < n; i++) noise(t + i * dur / n + Math.random() * 0.04, 0.09 + Math.random() * 0.1, 'bandpass', 2200 + Math.random() * 3400, 0.8, 0.06 * (gain || 1), (pan || 0) + (Math.random() - 0.5) * 0.3, 0.02);
+  };
+  Au.hayTick = function (pan) {
+    if (!Au.on || !ensure()) return;
+    noise(ctx.currentTime + 0.005, 0.07 + Math.random() * 0.06, 'bandpass', 2600 + Math.random() * 3000, 0.9, 0.045, pan, 0.012);
+  };
+  // a face pops out of the hay
+  Au.pop = function (pan) {
+    if (!Au.on || !ensure()) return;
+    var t = ctx.currentTime + 0.005, o = ctx.createOscillator(), g = out(pan);
+    o.type = 'sine'; o.frequency.setValueAtTime(380, t); o.frequency.exponentialRampToValueAtTime(1050, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.13, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(g); o.start(t); o.stop(t + 0.13);
+  };
+  // rumble strut: a low motor-boat purr that swells and fades
+  Au.rumble = function (voice, dur, pan) {
+    if (!Au.on || !ensure()) return;
+    var t = ctx.currentTime + 0.01, f = 82 * (0.72 + 0.28 * voice);
+    var o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.14, t + dur * 0.5); o.frequency.linearRampToValueAtTime(f * 0.96, t + dur);
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 430; lp.Q.value = 1.4;
+    var am = ctx.createGain(); am.gain.value = 0.55;
+    var lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 13.5; var lg = ctx.createGain(); lg.gain.value = 0.45;
+    lfo.connect(lg); lg.connect(am.gain);
+    var g = out(pan);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 0.16); g.gain.linearRampToValueAtTime(0.24, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(am); am.connect(g);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+  };
   Au.thump = function (pan, gain) {
     if (!Au.on || !ensure()) return;
     var t = ctx.currentTime + 0.005, o = ctx.createOscillator(), g = out(pan);
