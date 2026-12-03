@@ -92,11 +92,17 @@
     focus: [40, 0.05, 1.0, 0], winDir: V.norm([-0.5, 0.55, 0.67])
   };
   var shEnv = { vp: env.shVP };
-  (function () {
+  // 太陽の高さを変える（季節の合図で使う）。方位はそのまま、影の行列も作り直す
+  var shView = M.create(), shProj = M.ortho(M.create(), -36, 36, -30, 30, 10, 130);
+  var sunAz = (function () { var d = env.sunDir, l = Math.sqrt(d[0] * d[0] + d[2] * d[2]); return [d[0] / l, d[2] / l]; })();
+  H.sunElev0 = Math.asin(env.sunDir[1]);
+  H.setSun = function (el) {
+    var cE = Math.cos(el); env.sunDir = [sunAz[0] * cE, Math.sin(el), sunAz[1] * cE];
     var c = [0, 0, -1], eye = V.add(c, V.mul(env.sunDir, 70));
-    var view = M.lookAt(M.create(), eye, c, [0, 1, 0]), proj = M.ortho(M.create(), -36, 36, -30, 30, 10, 130);
-    M.mul(env.shVP, proj, view);
-  })();
+    M.lookAt(shView, eye, c, [0, 1, 0]); M.mul(env.shVP, shProj, shView);
+  };
+  H.setSun(H.sunElev0);
+  H.env = env;
 
   // ---------- カメラ ----------
   var cam = H.cam = { eye: [0, 12, 40], at: [0, 3.5, 0], fov: 30 * Math.PI / 180, proj: M.create(), view: M.create(), inv: M.create() };
