@@ -104,6 +104,25 @@
       if (!ctx) return; const t = ctx.currentTime;
       blip('sine', 420, 760, t, 0.01, 0.09, 0.09);
     },
+    // a leaf stalk snapping off the twig, and the spray shivering
+    pluck() {
+      if (!ctx) return; const t = ctx.currentTime;
+      blip('triangle', 980, 520, t, 0.003, 0.06, 0.11);
+      hiss(t, 0.004, 0.16, 0.12, 4600, 0.7, 'highpass');
+    },
+    // dry leaves brushing together
+    rustle(k) {
+      if (!ctx) return; const t = ctx.currentTime;
+      hiss(t, 0.02, 0.2, 0.085 * k, 5200, 0.7, 'highpass');
+      hiss(t + 0.08, 0.02, 0.22, 0.06 * k, 3300, 0.9);
+      hiss(t + 0.19, 0.015, 0.16, 0.04 * k, 6200, 0.8, 'highpass');
+    },
+    // the tail closing round the stalk: a soft little rising "kurun"
+    curl() {
+      if (!ctx) return; const t = ctx.currentTime;
+      blip('sine', 360, 860, t, 0.02, 0.2, 0.075);
+      blip('sine', 720, 1500, t + 0.1, 0.02, 0.13, 0.04);
+    },
     // a glider's little contented chirrup
     chirp(k) {
       if (!ctx) return; const t = ctx.currentTime;
