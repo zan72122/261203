@@ -340,7 +340,8 @@ window.A05.boot = function () {
     // food shows up -> go for it
     var f = pickFood();
     if (f) { B.food = f; setState('eat', 'approach'); return; }
-    if (B.nextBinky && !B.hop) { var why = B.afterDig ? 'dig' : 'joy'; B.afterDig = false; startBinky(B.binkyN || 3, why); return; }
+    B.biteJoy = false;
+    if (B.nextBinky && !B.hop && !(B.swallowT > 0.3)) { var why = B.afterDig ? 'dig' : 'joy'; B.afterDig = false; startBinky(B.binkyN || 3, why); return; }
     if (B.interest) { setState('investigate'); return; }
     if (!B.digDone && B.gameT > B.autoDigAt && !pointer.down) { startDig(); return; }
     var untouched = !pointer.down && B.gameT - B.lastTouchT > 1.2;
@@ -365,11 +366,11 @@ window.A05.boot = function () {
         return;
       }
       // left in peace: a burst of joy out of nowhere, or a sudden flop in the sun
-      if (calm && B.seenBinky && B.gameT - B.lastShowT > 26 && B.gameT - B.lastFlopT > 8 && Math.random() < 0.22) {
+      if (calm && !B.hop && B.seenBinky && B.gameT - B.lastShowT > 26 && B.gameT - B.lastFlopT > 8 && Math.random() < 0.22) {
         startBinky(Math.random() < 0.5 ? 1 : 2, 'whim');
         return;
       }
-      if (calm && B.seenFlop && B.gameT - B.lastFlopT > 34 && B.gameT - B.lastShowT > 8 && Math.random() < 0.16) {
+      if (calm && !B.hop && B.seenFlop && B.gameT - B.lastFlopT > 34 && B.gameT - B.lastShowT > 8 && Math.random() < 0.16) {
         startFlop('auto');
         return;
       }
@@ -456,6 +457,11 @@ window.A05.boot = function () {
     if (!f || f.state === 'gone' || (f.state !== 'held' && f.state !== 'ground' && f.state !== 'mouth' && f.state !== 'fall' && f.state !== 'toss')) {
       B.food = pickFood();
       if (!B.food) { c.chew = 0; c.jawOpen = 0; c.lean = [0, 0, 0]; c.down = 0; c.stand = 0; setState('idle'); B.actT = 0; B.act = 'look'; B.actDur = 1.4; B.lookP = lookAtCamera(); }
+      else if (B.biteJoy && !B.hop) {
+        // more greens are waiting, but that one was too good: a single leap of joy first, then on to the next
+        B.biteJoy = false; B.food = null; c.chew = 0; c.jawOpen = 0; c.lean = [0, 0, 0]; c.down = 0; c.stand = 0;
+        startBinky(1, 'bite');
+      }
       else setSub('approach');
       return;
     }
@@ -501,7 +507,7 @@ window.A05.boot = function () {
       if (f.eaten >= 0.995) {
         f.state = 'gone'; B.fedCount++; B.everFed = true;
         c.chew = 1; B.food = null; B.swallowT = 0.9;
-        B.fedSinceShow++;
+        B.fedSinceShow++; B.biteJoy = true;
         happyBurst(Math.min(5, 2 + B.fedSinceShow + (B.fedCount % 2)));
         Snd.happy();
       }
@@ -591,11 +597,11 @@ window.A05.boot = function () {
     c.noseRate = M.lerp(3.5, 1.2, B.bliss);
     B.earBack = 0.2 + 0.78 * M.smooth(0.0, 0.3, B.bliss); earsAlert(null);
     // melted flat and the hand still stroking: all at once it throws itself over onto its side
-    if (B.petting && B.bliss >= 0.97 && B.melt > 0.42 && B.t > 1.0 && !B.hop) { startFlop('pet'); return; }
+    if (B.petting && B.bliss >= 0.97 && B.melt > 0.34 && B.t > 1.0 && !B.hop) { startFlop('pet'); return; }
     if (!B.petting) {
       B.petIdle += dt;
-      if (B.petIdle > 1.8) B.bliss = Math.max(0, B.bliss - dt * 0.35);
-      if (B.petIdle > 2.2 && B.bliss < 0.08) {
+      if (B.petIdle > 1.2) B.bliss = Math.max(0, B.bliss - dt * 0.55);
+      if (B.petIdle > 1.5 && B.bliss < 0.08) {
         B.bliss = 0; B.melt = 0; setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.6; B.lookP = lookAtCamera();
         if (B.petTotal > 0.8) happyBurst(2); else if (B.petTotal > 0.25) happyBurst(false);
         B.petTotal = 0;
@@ -610,9 +616,11 @@ window.A05.boot = function () {
   var STAGE = { x0: -3, x1: 46, z0: 3, z1: 34, cx: 19, cz: 20 };
   var G_AIR = 600;      // a touch less than real gravity, so the twist can be seen
   function startBinky(n, why) {
-    B.nextBinky = false; B.binkyN = 0; B.seenBinky = true; B.fedSinceShow = 0; B.lastShowT = B.gameT;
+    var bite = why === 'bite';       // a quick single leap between two mouthfuls; the full show stays queued
+    if (!bite) { B.nextBinky = false; B.binkyN = 0; B.fedSinceShow = 0; }
+    B.seenBinky = true; B.lastShowT = B.gameT; B.biteJoy = false;
     B.interest = null; B.bliss = 0; B.melt = 0;
-    var hTop = n > 1 ? 50 : 44;
+    var hTop = n > 1 ? 50 : (bite ? 40 : 44);
     B.bk = { n: n, i: 0, why: why || '', side: 0, hMax: hTop, L: null, sign: Math.random() < 0.5 ? -1 : 1 };
     setState('binky', 'ready');
     earsAlert(null);
@@ -623,6 +631,7 @@ window.A05.boot = function () {
     // off in a far corner: come bounding back to the middle. Otherwise zig-zag across in front of the child.
     var ox = STAGE.cx - px, oz = STAGE.cz - pz, od = Math.sqrt(ox * ox + oz * oz), dx, dz;
     var len = last && n > 1 ? rnd(9, 15) : rnd(23, 30);
+    if (bk.why === 'bite') len = rnd(6, 12);        // between mouthfuls: straight up, more or less on the spot
     if (od > 36) { dx = ox / od; dz = oz / od; len = Math.min(34, od * 0.6); }
     else {
       bk.side = bk.side ? -bk.side : (px > STAGE.cx ? -1 : 1);
@@ -655,13 +664,13 @@ window.A05.boot = function () {
       var g = rnd(0.7, 1.25);
       kit.spawn([p[0] + rnd(-5, 5), gy + rnd(0.5, 2.5), p[2] + rnd(-5, 5)],
         [rnd(-90, 90) * pow + (vx || 0), rnd(90, 300) * pow, rnd(-90, 90) * pow + (vz || 0)],
-        rnd(0.16, 0.38), [0.085 * g, 0.26 * g, 0.035 * g], 1.4, 1);
+        rnd(0.26, 0.6), [0.10 * g, 0.33 * g, 0.04 * g], 1.5, 1);
     }
   }
   function takeoff() {
     var L = B.bk.L, dxl = L.x1 - L.x0, dzl = L.z1 - L.z0;
     Snd.boing(B.bk.i);
-    grassBits(rabbit.pos, 9, 0.8, -dxl * 2.2, -dzl * 2.2);
+    grassBits(rabbit.pos, 14, 0.85, -dxl * 2.2, -dzl * 2.2);
   }
   function endBinkyPose() {
     var c = rabbit.ctl;
@@ -673,7 +682,7 @@ window.A05.boot = function () {
     B.subT += dt;
     if (B.sub === 'ready') {
       // a held breath: ears up, eyes on the child, the hindquarters wind up with a wiggle
-      u = B.subT / 0.6;
+      u = B.subT / (bk.why === 'bite' ? 0.36 : 0.6);
       var wd = M.smooth(0.3, 1.0, u);
       c.look = lookAtCamera(); c.lookW = 1 - 0.6 * wd; c.noseRate = 10;
       c.flat = 0.32 * wd; c.leap = 0.13 * wd; c.squash = -0.6 * wd;
@@ -689,7 +698,7 @@ window.A05.boot = function () {
         rabbit.pos[0] = L.x1; rabbit.pos[2] = L.z1; B.yOff = 0; rabbit.yaw = L.yaw0 + L.spin;
         c.bTwist = 0; c.bKick = 0; c.bFlick = 0; c.squash = -1; c.leap = 0.84;
         Snd.thump(1); Snd.hopNote(bk.i, L.last);
-        grassBits(rabbit.pos, L.last ? 16 : 11, 1.0, 0, 0);
+        grassBits(rabbit.pos, L.last ? 22 : 15, 1.0, 0, 0);
         bk.i++;
         setSub('land');
       } else {
@@ -703,7 +712,8 @@ window.A05.boot = function () {
         c.bKick = bump(u, 0.14, 0.34, 0.66, 0.88);
         c.squash = u < 0.13 ? 0.9 : (u > 0.9 ? -0.4 : 0);
         c.tailUp = 1; c.lookW = 0; c.flat = 0; c.noseRate = 6;
-        B.earBack = 0.30 - 0.22 * bump(u, 0.3, 0.5, 0.6, 0.9);
+        // ears: pinned back by the rush upwards, floating up and apart while it falls
+        B.earBack = M.lerp(0.46, -0.04, M.smooth(0.36, 0.62, u)); B.earSpread = 0.55 * M.smooth(0.4, 0.7, u);
         c.earFlick = Math.max(c.earFlick, 0.7 * bump(u, 0.25, 0.4, 0.6, 0.8));
         if (!L.swish && u > 0.3) { L.swish = true; Snd.twirl(L.kind); }
       }
@@ -724,7 +734,7 @@ window.A05.boot = function () {
       c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 10;
       c.stand = B.subT > 0.12 && B.subT < 0.75 ? 0.42 : 0;
       B.earBack = 0.02;
-      if (B.subT > 1.05) {
+      if (B.subT > (bk.why === 'bite' ? 0.3 : 1.05)) {
         if (bk.why === 'dig') { B.flopDue = true; B.flopAt = B.gameT + 1.6; }
         B.lastShowT = B.gameT;
         setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.4; B.lookP = lookAtCamera();
@@ -1061,9 +1071,11 @@ window.A05.boot = function () {
             // newest stroke in slot 0; older ones fade behind it
             strokes[2] = strokes[1]; strokes[1] = strokes[0];
             strokes[0] = { p: hit.p, d: M.mul(sv, 1 / sl), s: Math.min(1, 0.5 + sl * 0.2) };
-            if (B.bliss >= 0.97) B.melt += sl * 0.012;
-            B.bliss = Math.min(1, B.bliss + sl * 0.012);
-            B.petTotal += sl * 0.02;
+            if (B.state === 'pet' || B.state === 'eat' || B.state === 'flop') {
+              if (B.bliss >= 0.97) B.melt += sl * 0.012;
+              B.bliss = Math.min(1, B.bliss + sl * 0.012);
+              B.petTotal += sl * 0.02;
+            }
             Snd.stroke(Math.min(1, sl * 0.25));
             pointer.lastHit = hit.p;
           }
@@ -1235,7 +1247,7 @@ window.A05.boot = function () {
     }
     if (B.swallowT > 0) { B.swallowT -= dt; if (B.state === 'idle') c.chew = 1; }
     // bliss drives the pancake, the ears and the eyelids
-    if (B.state === 'flop') { /* flopUpdate owns the pose */ }
+    if (B.state === 'flop' || B.state === 'binky') { /* these two own the pose */ }
     else if (B.state === 'pet' || B.bliss > 0.01) {
       if (B.state !== 'pet') B.bliss = Math.max(0, B.bliss - dt * 0.5);
       c.flat = M.smooth(0.25, 0.95, B.bliss);

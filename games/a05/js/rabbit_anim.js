@@ -53,8 +53,8 @@
   POSES.side = {
     pelvis: [4, 0, 0], spine: [-5, 0, 0], chest: [-7, 0, 0],
     neck: [2, 0, 0, 0, 0.3, 1.0], head: [10, 0, 0],
-    'thigh*': [44, 0, 0], 'shin*': [-40, 0, 0], 'foot*': [54, 0, 0],
-    'arm*': [-36, 0, 0], 'forearm*': [20, 0, 0], 'paw*': [34, 0, 0], tail: [-20, 0, 0]
+    'thigh*': [56, 0, 0], 'shin*': [-50, 0, 0], 'foot*': [64, 0, 0],
+    'arm*': [-42, 0, 0], 'forearm*': [22, 0, 0], 'paw*': [36, 0, 0], tail: [-20, 0, 0]
   };
 
   // hop cycle keyframes: phase -> channel values
@@ -99,8 +99,12 @@
   function Spring(v) { this.x = v || 0; this.v = 0; }
   Spring.prototype.step = function (target, w, z, dt) {
     // damped spring, semi-implicit; w = angular freq, z = damping ratio
-    var a = -2 * z * w * this.v - w * w * (this.x - target);
-    this.v += a * dt; this.x += this.v * dt;
+    // (stiff springs are sub-stepped, so a slow frame can never make them ring)
+    var n = Math.max(1, Math.ceil(w * dt / 0.45)), h = dt / n;
+    for (var i = 0; i < n; i++) {
+      var a = -2 * z * w * this.v - w * w * (this.x - target);
+      this.v += a * h; this.x += this.v * h;
+    }
     return this.x;
   };
 
