@@ -28,7 +28,7 @@
     o.feet = [];
     for (i = 0; i < 4; i++) o.feet.push({ plant: null, from: null, to: null, t: -1, air: 0, grounded: true, g: Sp(1) });
     o.hand = [{ free: Sp(0), pos: null, fwd: [0, 0, 1], up: [0, 1, 0] }, { free: Sp(0), pos: null, fwd: [0, 0, 1], up: [0, 1, 0] }];
-    o.hands = { mode: 'foot', point: null, radius: 0.012, t: 0 };
+    o.hands = { mode: 'foot', point: null, radius: 0.012, t: 0, custom: [null, null] };
     o.lookT = V.copy(W.EYE); o.lookYaw = Sp(0); o.lookPitch = Sp(0); o.lookW = 24;
     o.tilt = Sp(0); o.tiltT = 0;
     o.jaw = Sp(0); o.jawT = 0;
@@ -484,13 +484,14 @@
       if (isArm) {
         var H = o.hand[li];
         var wantFree = (hm !== 'foot' && (u > 0.35 || o.tread.x > 0.4)) ? 1 : 0;
+        if (hm === 'custom') wantFree = o.hands.custom[li] ? 1 : 0;   // each paw is told what to do (works on all fours too)
         A.spring(H.free, wantFree, 13, dt);
         var fr = H.free.x;
         if (fr > 0.002) {
           var hp = o.handPose(li, side, J, xs4, ventC, rC, f);
           if (!H.pos) { H.pos = V.copy(pos); }
           H.pos = A.dampV(H.pos, hp.pos, hp.rate || 16, dt);
-          H.fwd = V.norm(A.dampV(H.fwd, hp.fwd, 14, dt)); H.up = V.norm(A.dampV(H.up, hp.up, 14, dt));
+          H.fwd = V.norm(A.dampV(H.fwd, hp.fwd, hp.orate || 14, dt)); H.up = V.norm(A.dampV(H.up, hp.up, hp.orate || 14, dt));
           // keep the wrist within reach of the shoulder
           var dj = V.sub(H.pos, J), dl = V.len(dj);
           var pp = dl > 0.104 ? V.addS(J, dj, 0.104 / dl) : H.pos;
@@ -513,6 +514,12 @@
       var ax = V.norm(V.add(V.scale(xs, 0.75), V.scale(vent, 0.65)));
       var p = V.add(V.addS(c, rC, side * (rad + 0.007)), V.scale(ax, -0.022 + (wob || 0)));
       return { pos: p, fwd: V.norm(V.add(ax, V.scale(rC, -side * 0.25))), up: V.scale(rC, side) };
+    }
+    var cu = hm === 'custom' ? o.hands.custom[li] : null;
+    if (cu) {
+      // wrist target + hand axes given from outside (rock juggling, the pocket under the arm)
+      if (cu.curl !== undefined) o.curlT[li] = cu.curl;
+      return { pos: cu.pos, fwd: cu.fwd, up: cu.up, pole: cu.pole || pole, rate: cu.rate || 40, orate: cu.orate || 30 };
     }
     if (hm === 'reach' && pt) {
       // stretch both hands toward the offered thing, palms up-in

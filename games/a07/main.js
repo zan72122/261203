@@ -135,6 +135,7 @@
     simT += dt;
     if (game) game.update(dt, simT);
     otter.update(dt);
+    if (game && game.late) game.late(dt);     // things held in the paws follow the solved hands
     if (Q.wet) otter.wet = parseFloat(Q.wet);
     if (Q.fluff) otter.fluff = parseFloat(Q.fluff);
     FX.update(dt, simT);

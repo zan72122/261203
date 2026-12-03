@@ -135,9 +135,14 @@
     '  } else if (kind < 3.5) {',    // drifting mote in the water
     '    col = waterFog(vec3(0.75, 0.80, 0.70) * key * 0.5, vW);',
     '    al = a * (1.0 - r2);',
-    '  } else {',                    // crumb / sand grain
+    '  } else if (kind < 4.5) {',    // crumb / sand grain
     '    col = vec3(0.50, 0.42, 0.30) * (uSkyC + key * 0.7);',
     '    al = a;',
+    '  } else {',                    // glint of light off something wet
+    '    vec2 aq = abs(q);',
+    '    float ray = exp(-aq.x * 5.0 - aq.y * 42.0) + exp(-aq.y * 5.0 - aq.x * 42.0);',
+    '    col = vec3(2.6, 2.5, 2.2);',
+    '    al = a * clamp(exp(-r2 * 26.0) + ray * 0.85, 0.0, 1.0) * (1.0 - r2);',
     '  }',
     '  gl_FragColor = vec4(tone(col), al);',
     '}'
@@ -301,6 +306,8 @@
         p.v[1] -= 2.5 * dt;
         p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt;
         p.a = Math.max(0, p.a - dt * 1.1); p.s += dt * 0.12;
+      } else if (p.k === 5) {
+        p.a = Math.sin(Math.PI * A.sat(p.life / p.life0));
       } else if (p.k === 3) {
         p.p[0] += Math.sin(time * 0.23 + p.seed) * 0.012 * dt; p.p[1] += Math.cos(time * 0.31 + p.seed * 1.3) * 0.008 * dt; p.p[2] += Math.sin(time * 0.17 + p.seed * 2.1) * 0.01 * dt;
       }

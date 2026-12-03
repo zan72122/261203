@@ -36,6 +36,8 @@
     otter.root = [-0.95, -0.02]; otter.yaw = 1.2;
     otter.gyP = W.groundY(otter.root[0], otter.root[1]); otter.gyC = W.groundY(otter.root[0] + Math.sin(1.2) * 0.26, otter.root[1] + Math.cos(1.2) * 0.26);
     otter.snap();
+    g.favInit();              // the favourite stone + the paws that juggle it (juggle.js)
+    g.spinAt = 0; g.spin = null;
     g.setSeq('welcome', g.seqWelcome());
     g.bindInput();
     g.frameCam(0, true);
@@ -47,6 +49,8 @@
   P.setSeq = function (name, steps) {
     // whatever was in the hands gets dropped when the otter changes its mind
     this.pebbles.forEach(function (pb) { if (pb.held) { pb.held = false; pb.v = [0, 0.2, 0.15]; } });
+    // ...except the favourite stone: that one is tucked into the pocket under the arm first
+    steps = this.favBefore(name, steps);
     this.seq = { steps: steps, i: 0, t: 0 }; this.seqName = name;
   };
   function wait(sec) { return function (dt, g, s) { return s.t >= sec; }; }
@@ -56,7 +60,7 @@
 
   P.busyHard = function () {
     var n = this.seqName;
-    return n === 'eat' || n === 'shake' || n === 'slide' || n === 'dive' || n === 'exit' || n === 'welcome';
+    return n === 'eat' || n === 'shake' || n === 'slide' || n === 'dive' || n === 'exit' || n === 'welcome' || this.favHard();
   };
 
   P.faceCamYaw = function () { var o = this.o; return Math.atan2(W.EYE[0] - o.root[0], W.EYE[2] - o.root[1]); };
@@ -354,6 +358,8 @@
     // --- on land ---
     f = g.freeFish();
     if (g.needShake && !g.drag) { g.setSeq('shake', g.seqShake()); return; }
+    // the favourite stone: found, juggled and pocketed early on
+    if (g.favDecide(f)) return;
     // however busy the feeding gets, the first slide-and-swim happens early
     if (g.shakes === 0 && g.swims === 0 && g.t > 27 && !g.drag) { g.nextSwimAt = g.t + 999; g.setSeq('slide', g.seqSlide()); return; }
     if (f && !g.drag) {
@@ -365,7 +371,7 @@
     g.begging = false;
     if (g.t > g.nextSwimAt) {
       g.nextSwimAt = g.t + 999;
-      if (g.swims === 0 && g.t < 22) g.setSeq('slide', g.seqSlide());
+      if (g.swims === 0) g.setSeq('slide', g.seqSlide());
       else if (Math.random() < 0.5) g.setSeq('slide', g.seqSlide());
       else g.setSeq('dive', g.seqDive(undefined, (Math.random() - 0.3) * 0.5, 7));
       return;
@@ -393,11 +399,8 @@
       var k = Math.random();
       if (k < 0.22) { o.uprT = o.uprT > 0.5 ? 0 : 1; o.setHands(o.uprT > 0.5 ? 'hang' : 'foot'); }
       else if (k < 0.40) { o.tiltT = (Math.random() < 0.5 ? -1 : 1) * 0.4; setTimeout(function () { o.tiltT = 0; }, 900); Snd('squeak', 0.9 + Math.random() * 0.3); o.jawT = 0.3; setTimeout(function () { o.jawT = 0; }, 150); }
-      else if (k < 0.58 && !g.pointer.down) {
-        var pb = g.pebbles[Math.floor(Math.random() * g.pebbles.length)];
-        g.setSeq('pebble', g.seqPebble(pb));
-      }
-      else if (k < 0.75) { g.setSeq('sniff', g.seqGoSniff(W.STAGE[0] + (Math.random() - 0.5) * 0.5, W.STAGE[1] - Math.random() * 0.25)); }
+      else if (k < 0.64 && !g.pointer.down) { g.favIdle(); }
+      else if (k < 0.78) { g.setSeq('sniff', g.seqGoSniff(W.STAGE[0] + (Math.random() - 0.5) * 0.5, W.STAGE[1] - Math.random() * 0.25)); }
       else { o.uprT = 1; o.setHands(Math.random() < 0.5 ? 'face' : 'hang'); if (o.hands.mode === 'face') { o.squint = 1; setTimeout(function () { o.setHands('hang'); o.squint = 0; }, 1100); } }
     }
   };
@@ -572,7 +575,9 @@
     var g = this, o = g.o, cam = g.cam;
     var c, h, n = o.nodes;
     var gy = W.groundY(o.root[0], o.root[1]);
-    if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
+    var fc = g.favFrame();
+    if (fc) { c = fc.c; h = fc.h; }
+    else if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
       // the whole chute, top to splash
       c = [-0.10, 0.24, -0.3]; h = 1.16;
     } else if (g.seqName === 'exit' && o.path) {
@@ -655,7 +660,11 @@
     var g = this, o = g.o, ray = A.screenRay(sx, sy), i;
     function distRay(p) { var d = V.sub(p, ray.o), t = V.dot(d, ray.d); return { d: V.dist(V.addS(ray.o, ray.d, t), p), t: t }; }
     // otter
-    for (i = 0; i < 8; i += 1) { var dr = distRay(o.nodes[i]); if (dr.d < 0.10 + (o.fluff - 1) * 0.02) return { kind: 'otter', p: o.nodes[i] }; }
+    var bestI = -1, bestD = 0.10 + (o.fluff - 1) * 0.02;
+    for (i = 0; i < 8; i += 1) { var dr = distRay(o.nodes[i]); if (dr.d < bestD) { bestD = dr.d; bestI = i; } }
+    if (bestI >= 0) return { kind: 'otter', p: o.nodes[bestI], i: bestI };
+    // the favourite stone, while it lies on the sand
+    if (g.fav.mode === 'ground' && distRay(g.fav.p).d < 0.075) return { kind: 'fav' };
     // pebbles
     for (i = 0; i < g.pebbles.length; i++) { if (!g.pebbles[i].held && distRay(g.pebbles[i].p).d < 0.065) return { kind: 'pebble', pb: g.pebbles[i] }; }
     // slide
@@ -691,6 +700,7 @@
   P.tap = function (hit) {
     var g = this, o = g.o;
     if (!hit) return;
+    if (g.favTap(hit)) return;
     if (hit.kind === 'otter') {
       if (g.where === 'water') { o.rollT += Math.PI * 2; Snd('squeak', 1.2); for (var i = 0; i < 12; i++) FX.bubble(V.add(o.nodes[3], [(Math.random() - 0.5) * 0.1, 0.02, (Math.random() - 0.5) * 0.1])); return; }
       if (!g.busyHard()) g.setSeq('react', g.seqTapReact());
@@ -750,7 +760,7 @@
       return;
     }
     if (canHand && (near || hit.kind === 'otter') && (g.where === 'land' || o.tread.x > 0.4)) {
-      f.toHands = true; f.dur = 0.5; f.arc = 0.16;
+      f.toHands = true; f.dur = g.jug.inPaws() ? 1.05 : 0.5; f.arc = 0.16;
       if (g.where === 'land' && g.seqName === 'welcome') o.stop();
       g.setSeq('eat', g.seqEat(f));
       return;
@@ -780,6 +790,7 @@
       else S.setProp(F, m, 0, 0.25, 30, 14.0, [pb.col[0], pb.col[1], pb.col[2], 1]);
       G.draw(p, S.pebble);
     }
+    g.favDraw(F, depth, p);
     // fish inside the exhibit
     gl.disable(gl.CULL_FACE);
     for (i = 0; i < g.fishes.length; i++) {
