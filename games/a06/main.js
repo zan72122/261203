@@ -8,6 +8,7 @@
   A.qs = qs;
   if (!R.init(canvas)) return;
   Sc.init();
+  A.Hay.init();
 
   var C = PM.C, hairK = +qs.hair || 1;
   var specs = {
@@ -29,6 +30,10 @@
   }
   if (qs.giant) W.nextGiant = +qs.giant;
   if (qs.notunnel) W.tunnelShow = -1;
+  // test hooks: ?hay=<seconds> when the pile is poured, ?nohay=1 the show as it was before the pile, ?strut=<seconds>
+  if (qs.hay !== undefined) W.hayAt = +qs.hay;
+  if (qs.nohay) { W.hayAt = -1; W.nextGiant = qs.giant ? +qs.giant : 16; if (!qs.notunnel) W.tunnelShow = 5; }
+  if (qs.strut !== undefined) W.strutAt = +qs.strut;
 
   // ---------- input ----------
   var ptrs = {};
@@ -37,6 +42,7 @@
     var best = null, bt = 1e9;
     for (var i = 0; i < W.pigs.length; i++) {
       var p = W.pigs[i], c = Math.cos(p.yaw), s = Math.sin(p.yaw), k = 1 / p.scale;
+      if (p.hidden) continue;                 // under the hay: the pile takes the touch
       var ox = ray.o[0] - p.pos[0], oy = ray.o[1] - p.pos[1], oz = ray.o[2] - p.pos[2];
       var o = [(ox * c - oz * s) * k, oy * k, (ox * s + oz * c) * k], d = [ray.d[0] * c - ray.d[2] * s, ray.d[1], ray.d[0] * s + ray.d[2] * c];
       // ellipsoid around the body (a little generous for small fingers)
@@ -59,6 +65,8 @@
   function down(id, x, y) {
     A.Audio.unlock();
     W.lastTouch = W.t; W.touches++;
+    // a finger busy with anything but the hay pile gets the whole stage back (see the camera in game.js)
+    var prevOther = W.otherTouch; W.otherTouch = W.t;
     var ray = R.ray(x, y), P = Sc.plate, T = Sc.tunnel, fh = floorHit(ray, 0.012);
     var pt = { x: x, y: y, x0: x, y0: y, t0: W.t, moved: 0, mode: 'none', lift: 0 };
     ptrs[id] = pt;
@@ -68,7 +76,15 @@
       return;
     }
     var ph = pigHit(ray);
-    if (ph) { pt.mode = 'pet'; pt.pig = ph.pig; pt.last = ph.local; return; }
+    if (ph) { pt.mode = 'pet'; pt.pig = ph.pig; pt.last = ph.local; if (ph.pig.state === 'hay') W.otherTouch = prevOther; return; }
+    // the hay pile?
+    var hh = A.Hay.hit(ray);
+    if (hh) {
+      // (the touched spot rustles and a few stalks fly up, whether or not anybody is free to go in)
+      A.Hay.puff(hh[0], A.Hay.heightAt(hh[0], hh[1]) + 0.03, hh[1], 4, 0.6);
+      A.Audio.hay(0.2, U.clamp(hh[0] * 1.6, -1, 1), 0.6);
+      W.otherTouch = prevOther; W.hayTap(hh[0]); return;
+    }
     // tunnel?
     var th = floorHit(ray, T.h * 0.5);
     var tl = th ? T.local(th[0], th[2]) : null;
@@ -94,12 +110,13 @@
     var pt = ptrs[id]; if (!pt) return;
     pt.moved += Math.hypot(x - pt.x, y - pt.y); pt.x = x; pt.y = y;
     W.lastTouch = W.t;
+    if (pt.mode === 'food' || (pt.mode === 'pet' && pt.pig.state !== 'hay')) W.otherTouch = W.t;
     if (pt.mode === 'pet') {
       var ph = pigHit(R.ray(x, y));
       if (ph && ph.pig === pt.pig && pt.moved > 10) {
         var p = pt.pig, l = ph.local, dx = l[0] - pt.last[0], dy = l[1] - pt.last[1], dz = l[2] - pt.last[2], dl = Math.hypot(dx, dy, dz);
         if (dl > 0.02) {
-          if (p.state !== 'pet' && !p.air && p.state !== 'tunnel') { p.setState('pet'); }
+          if (p.state !== 'pet' && !p.air && p.state !== 'tunnel' && p.state !== 'hay') { p.setState('pet'); }
           p.petting = true; p.petT = 1.3;
           p.pets.push({ p: l, d: [dx / dl, dy / dl, dz / dl], w: 1 });
           if (p.pets.length > 4) p.pets.shift();
@@ -123,6 +140,7 @@
           if (p.taps >= 2 && (p.state === 'idle' || p.state === 'goto' || p.state === 'startle' || p.state === 'pet' || p.state === 'beg')) p.popcorn(1 + (p.taps > 2 ? 1 : 0));
           else if (p.state === 'idle' || p.state === 'goto') { p.setState('startle'); p.wait0 = 1.1; W.attention = null; }
         }
+        if (p.state === 'hay') p.hayPoke(W);          // peekaboo: the peeking face ducks back and comes out somewhere else
         p.call = null; p.wheek(W, 1 + (p.taps > 1 ? 1 : 0), 1);
         p.earFlick = [1, 1];
       }
