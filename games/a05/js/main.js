@@ -1372,7 +1372,8 @@ window.A05.boot = function () {
     } else if (B.state === 'binky') {
       // pull back so the lawn, the shadow and the top of the leap are all in the picture
       var dC = M.dist(cam.eye, [rp[0], 12, rp[2]]);
-      focus = [rp[0] * 0.86, 5 + B.bk.hMax * 0.42 + B.yOff * 0.22, rp[2] - 6];
+      // (the camera hardly follows the leap itself: the rabbit rises against a picture that stays put, lawn at the bottom)
+      focus = [rp[0] * 0.86, 5 + B.bk.hMax * 0.44 + B.yOff * 0.22, rp[2] - 6];
       fov = M.clamp(2 * Math.atan((B.bk.hMax + 30) * 0.5 / dC) * 180 / Math.PI, 38, 52);
       cam.kAt = 5.5; cam.kFov = 5;
     } else if (B.state === 'nest') {
@@ -1388,7 +1389,7 @@ window.A05.boot = function () {
       // after the dig, keep the hill in the picture when the rabbit is over there
       if (B.digDone && rp[2] < -5) { focus = [rp[0] * 0.5, 11, rp[2] * 0.5]; fov = 38; }
     }
-    focus[1] += B.yOff * 0.4;     // follow a high leap a little
+    if (B.state !== 'binky') focus[1] += B.yOff * 0.4;     // follow a hop a little
     cam.tAt = focus; cam.tFov = fov;
     updateCamera(dt);
 
