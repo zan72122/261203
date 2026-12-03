@@ -54,6 +54,31 @@
       var f = 1900 + Math.random() * 500;
       tone(f, t, 0.09, 0.05, 'sine', 1.25); tone(f * 1.2, t + 0.1, 0.12, 0.04, 'sine', 0.85);
     },
+    // 季節の合図。冬：高いところから降りてくるガラスの鈴と、遠い風。春：のぼっていくあたたかい音と小鳥
+    season: function (cold) {
+      if (!ctx || ctx.state !== 'running') return; var t = ctx.currentTime, i;
+      if (cold) {
+        var dn = [2093.0, 1760.0, 1568.0, 1318.5, 1174.66, 1046.5, 880.0];
+        for (i = 0; i < dn.length; i++) { tone(dn[i], t + 1.0 + i * 0.26, 0.9, 0.07, 'sine'); tone(dn[i] * 2.005, t + 1.0 + i * 0.26, 0.5, 0.025, 'sine'); }
+        var s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+        var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(760, t + 2.6); f.frequency.linearRampToValueAtTime(420, t + 5.5);
+        var g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.085, t + 2.2); g.gain.linearRampToValueAtTime(0.0001, t + 6.0);
+        s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 6.2);
+      } else {
+        var up = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0];
+        for (i = 0; i < up.length; i++) { tone(up[i], t + 0.5 + i * 0.2, 0.7, 0.085, 'triangle'); tone(up[i] * 0.5, t + 0.5 + i * 0.2, 0.9, 0.05, 'sine'); }
+        for (i = 0; i < 5; i++) { var bt = t + 2.2 + i * 0.17 + (i > 2 ? 0.5 : 0); tone(2700 + (i % 3) * 320, bt, 0.09, 0.05, 'sine', 1.35); }
+      }
+    },
+    // 毛が生え変わる一段（段が進むほど高く、最後はきらっと和音）
+    molt: function (stage, cold) {
+      if (!ctx || ctx.state !== 'running') return; var t = ctx.currentTime, i;
+      var base = cold ? [1046.5, 1318.5, 1568.0] : [783.99, 659.25, 523.25];
+      var f0 = base[Math.min(2, stage - 1)];
+      for (i = 0; i < 3; i++) noise(t + i * 0.09, 0.07, 0.06, 2400 + i * 500, 1.2);     // ぶるぶるっ
+      tone(f0, t + 0.12, 0.3, 0.1, 'sine', 1.0); tone(f0 * 1.5, t + 0.22, 0.34, 0.08, 'sine'); tone(f0 * 2, t + 0.32, 0.5, 0.07, 'sine');
+      if (stage === 3) { tone(f0 * 2.52, t + 0.5, 0.9, 0.05, 'sine'); tone(f0 * 3, t + 0.62, 1.0, 0.045, 'sine'); tone(f0 * 4, t + 0.74, 1.2, 0.035, 'sine'); }
+    },
     sand: function () {
       if (!ctx || ctx.state !== 'running') return; var t = ctx.currentTime;
       noise(t, 0.16, 0.07, 5200, 0.7, 'highpass');

@@ -73,6 +73,7 @@
     this.inWheel = false; this.wheelVel = 0;
     this.lastInput = -100; this.everInput = false;
     this.makeBowl(30);
+    this.initSeason();
     this.script = this.mainLoop();
     this.bindInput();
     this.updateCamera(1, true);
@@ -153,7 +154,7 @@
     for (var i = this.parts.length - 1; i >= 0; i--) {
       var p = this.parts[i]; p.life -= dt;
       if (p.life <= 0) { this.parts.splice(i, 1); continue; }
-      p.v[1] -= 60 * dt; p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt;
+      p.v[1] -= (p.g != null ? p.g : 60) * dt; p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt;
       if (p.p[1] < p.floor) { p.p[1] = p.floor; p.v = [0, 0, 0]; p.life = Math.min(p.life, 0.15); }
       p.size = p.size0 * Math.min(1, p.life * 8);
     }
@@ -475,6 +476,7 @@
     yield* this.wait(0.35);
     // ごろんごろん（背中を砂にこすりつける）
     for (var r = 0; r < 3; r++) {
+      if (this.season.cue && r > 0) break;
       var dir = r % 2 === 0 ? 1 : -1; e = 0;
       while (e < 1.25) {
         e += this.dt; var u = e / 1.25;
@@ -505,7 +507,7 @@
 
   // 中断したいか（食べ物が最優先）
   Game.prototype.wantBreak = function () {
-    if (this.request) return true;
+    if (this.request || this.season.cue) return true;
     if (this.cheekTotal() >= CAP_MAX) return false;
     var s = this.seeds;
     for (var i = 0; i < s.length; i++) if (s[i].state === 'rest' || s[i].state === 'fall' || s[i].state === 'held') return true;
@@ -529,6 +531,7 @@
       var total = this.cheekTotal(), held = false;
       for (var k in this.pointers) if (this.pointers[k].seed && this.pointers[k].seed.state === 'held') held = true;
       var seed = this.nearestSeed();
+      if (this.season.cue) { yield* this.seasonShow(); continue; }   // 季節の合図：毛の生え変わりを見せる
       if (total >= CAP_MAX) { yield* this.hoard(); continue; }
       if (seed) { yield* this.fetchSeed(seed); continue; }
       if (held) { yield* this.beg(); continue; }
@@ -559,6 +562,7 @@
     // なでられている間は台本を止める
     var petting = !!this.pet;
     this.petAmt = H.damp(this.petAmt, petting ? 1 : 0, petting ? 9 : 5, dt);
+    this.updateSeason(dt);
     if (H.qs.pose) { this.tp = preset(H.qs.pose); this.poseName = H.qs.pose; this.camMode = H.qs.cm || 'close'; if (H.qs.look) this.look = this.cam.eye; }
     else if (!petting || this.inWheel) {
       var r = this.script.next();
@@ -714,6 +718,9 @@
       at = [wc[0] + 1.5, wc[1] - 2.8, wc[2]]; eye = [wc[0] + 9, wc[1] + 1.5, wc[2] + 30 * wide];
     } else if (mode === 'sand') {
       at = [L.sand[0] - 0.5, L.sand[1] + 3.2, L.sand[2] - 0.5]; eye = [L.sand[0] - 4, L.sand[1] + 11.5, L.sand[2] + 25 * wide];
+    } else if (mode === 'molt') {
+      // 毛の生え変わりを見せる：背中が見えるよう、ななめ上から
+      at = [hx, hp[1] + 2.6, hz]; eye = [hx * 0.85 - 1.5, hp[1] + 16.5, hz + 24.5 * wide];
     } else {
       var hh = ham.headWorld()[1] - hp[1];                       // 立ち上がったら少し見上げる
       at = [hx * 0.72, 3.4 + Math.max(0, hh - 4.5) * 0.45, hz * 0.62 - 1.0]; eye = [hx * 0.5, 11.5, hz * 0.45 + 35.5 * wide];
@@ -843,5 +850,6 @@
 
   Game.prototype.drawShadow = function (env) { this.props.drawShadow(env); };
   Game.prototype.draw = function (env) { this.props.draw(env); };
+  Game.prototype.drawLate = function (env) { this.scene.drawFalling(env); };
   H.Game = Game;
 })();
