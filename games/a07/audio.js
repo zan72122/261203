@@ -214,6 +214,27 @@
     tone(t, 0.035, 'sine', f0, f0 * 0.93, 0.07, 0.001);
     tone(t, 0.02, 'triangle', f0 * 2.31, f0 * 2.1, 0.03, 0.001);
   };
+  // the stone landing in a soft paw
+  Au.tok = function (v) {
+    if (!ok()) return;
+    var t = now(), f0 = 1350 + Math.random() * 800, k = v || 1;
+    tone(t, 0.028, 'sine', f0, f0 * 0.88, 0.040 * k, 0.001);
+    noise(t, 0.018, 'bandpass', 2600, 1500, 2, 0.018 * k, 0.001);
+  };
+  // fur rustling as something goes under the arm (or comes out)
+  Au.tuck = function () {
+    if (!ok()) return;
+    var t = now();
+    noise(t, 0.15, 'bandpass', 1700, 900, 0.8, 0.055, 0.03);
+    noise(t + 0.13, 0.13, 'bandpass', 1100, 2100, 0.8, 0.04, 0.03);
+  };
+  // a twirl under water
+  Au.swirl = function () {
+    if (!ok()) return;
+    var t = now();
+    noise(t, 0.9, 'bandpass', 420, 1300, 1.2, 0.07, 0.25);
+    for (var i = 0; i < 7; i++) { var f0 = 500 + Math.random() * 900; tone(t + 0.1 + Math.random() * 0.8, 0.05, 'sine', f0, f0 * 1.8, 0.016, 0.003); }
+  };
   Au.pick = function () {
     if (!ok()) return;
     var t = now();
