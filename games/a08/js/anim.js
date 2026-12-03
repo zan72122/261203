@@ -67,6 +67,12 @@
     this.limbSwayY = 0;
     this.onLand = null;           // callbacks
     this.tailFlick = 0;
+    this.tall = 0; this.tallT = 0;      // stretching up on its hind feet
+    this.walkSpeed = 30;
+    this.sleep = 0; this.sleepT = 0;    // eyes closing
+    this.nest = { dp: 0, turn: 0, rest: 0, v: -1.4, paws: 0 };   // where it is inside the hollow
+    this.blend = null;                  // cross-fade from the pose it had when it changed mode
+    this.preSolve = null;               // hook: after the pose is decided, before limbs and tail are solved
   }
 
   // ---- limb surface helpers (the perch moves with the swaying limb) ----
@@ -83,6 +89,14 @@
   };
 
   Glider.prototype.setMode = function (m) { this.mode = m; this.mt = 0; };
+  // change mode without a pop: the body eases from the pose it has now into the new mode's pose
+  // (optionally lifted along `hop` half-way, for a little jump)
+  Glider.prototype.blendTo = function (mode, dur, hop) {
+    const P = this.rig.pose, snap = (L) => ({ t: L.t.slice(), pole: L.pole.slice(), hd: L.hd.slice(), hu: L.hu.slice(), curl: L.curl });
+    this.blend = { t: 0, dur, hop: hop || null, rootP: P.rootP.slice(), rootQ: P.rootQ.slice(), spine: P.spine.map((q) => q.slice()), pos: this.pos.slice(), arm: P.arm.map(snap), leg: P.leg.map(snap) };
+    this.setMode(mode);
+    this.handT = [null, null]; this.footT = [null, null];
+  };
 
   // ---- flights ----
   Glider.prototype.startFlight = function (from, to, kind, dur, via) {
@@ -126,6 +140,8 @@
     this.happy = damp(this.happy, this.happyT, 5, dt);
     this.fluff = damp(this.fluff, this.fluffT, 4, dt);
     this.sit = damp(this.sit, this.sitT, 6.5, dt);
+    this.tall = damp(this.tall, this.tallT, 6, dt);
+    this.sleep = damp(this.sleep, this.sleepT, 3.2, dt);
     this.reach.k = damp(this.reach.k, this.reach.p ? 1 : 0, 7, dt);
     this.hold = damp(this.hold, this.holdT || 0, 9, dt);
     this.heading += angDiff(this.headingT, this.heading) * (1 - Math.exp(-6 * dt));
@@ -135,7 +151,26 @@
     const prev = this.pos.slice();
     if (this.mode === 'glide') this.poseFlight(dt);
     else if (this.mode === 'far') this.poseCling(dt);
+    else if (this.mode === 'nest') this.poseNest(dt);
     else this.poseLimb(dt);
+    if (this.blend) {
+      const b = this.blend, P = this.rig.pose;
+      b.t += dt;
+      const u = sat(b.t / b.dur), k = u * u * (3 - 2 * u);
+      let rp = V.lerp(b.rootP, P.rootP, k);
+      if (b.hop) rp = V.mad(rp, b.hop, Math.sin(u * Math.PI));
+      P.rootP = rp; P.rootQ = Q.nlerp(b.rootQ, P.rootQ, k);
+      for (let i = 0; i < 4; i++) P.spine[i] = Q.nlerp(b.spine[i], P.spine[i], k);
+      for (let si = 0; si < 2; si++)
+        for (const [L, o] of [[P.arm[si], b.arm[si]], [P.leg[si], b.leg[si]]]) {
+          L.t = V.lerp(o.t, L.t, k); L.pole = V.lerp(o.pole, L.pole, k);
+          L.hd = V.norm(V.lerp(o.hd, L.hd, k)); L.hu = V.norm(V.lerp(o.hu, L.hu, k)); L.curl = lerp(o.curl, L.curl, k);
+        }
+      this.rootP = P.rootP; this.rootQ = P.rootQ; this.pos = V.lerp(b.pos, this.pos, k);
+      this.rig.solveSpine();
+      if (u >= 1) this.blend = null;
+    }
+    if (this.preSolve) this.preSolve(dt);
     const v = V.mul(V.sub(this.pos, prev), 1 / Math.max(dt, 1e-3));
     this.vel = dampV(this.vel, v, 12, dt);
     this.rig.solve(dt);
@@ -146,7 +181,7 @@
     const P = this.rig.pose, bl = this.blink;
     const b = bl.t > 0 ? Math.sin((1 - bl.t / bl.dur) * Math.PI) : 0;
     const sq = this.happy;
-    const lu = Math.max(b, sq * 0.55 + this.petK * 0.3), ll = Math.max(b, sq * 0.85);
+    const lu = Math.max(b, sq * 0.55 + this.petK * 0.3, this.sleep), ll = Math.max(b, sq * 0.85, this.sleep * 0.9);
     P.lidU = [lu, lu]; P.lidL = [ll, ll];
     for (let i = 0; i < 2; i++) { P.ear[i].sw = this.ear[i].sw; P.ear[i].fold = this.ear[i].fold; }
     // sniffing: tiny fast nose bobs + whisker shiver
@@ -170,7 +205,8 @@
     ty = clamp(ty, -1.55, 1.55); tp = clamp(tp, -1.0, 0.9);
     const f = quick || 1;
     this.lookS.yaw.f = 3.4 * f; this.lookS.pitch.f = 3.4 * f;
-    const y = this.lookS.yaw.step(ty, dt) + (this.prepBob || 0), p = this.lookS.pitch.step(tp, dt), r = this.lookS.roll.step(tr, dt);
+    // judging a leap: the head bobs up and down (prepNod) — parallax tells it how far the landing is
+    const y = this.lookS.yaw.step(ty, dt), p = this.lookS.pitch.step(tp, dt) + (this.prepNod || 0), r = this.lookS.roll.step(tr, dt);
     const sniffBob = this.sniff * Math.sin(this.time * 41) * 0.035;
     return {
       neck: Q.euler(y * 0.4, baseN + p * 0.4, r * 0.3),
@@ -185,7 +221,7 @@
     // walking
     let mv = 0;
     if (this.xT !== undefined && Math.abs(this.xT - this.x) > 0.15) {
-      const dir = Math.sign(this.xT - this.x), sp = 30;
+      const dir = Math.sign(this.xT - this.x), sp = this.walkSpeed || 30;
       const step = Math.min(Math.abs(this.xT - this.x), sp * dt);
       this.x += dir * step; this.gait += step / 5.2 * Math.PI; mv = 1;
       this.headingT = dir > 0 ? -0.12 : Math.PI + 0.12;
@@ -208,12 +244,13 @@
       reachPitch = clamp(Math.atan2(n[1], Math.hypot(n[0], n[2])), -1.0, 0.8);
     }
     const bob = mvk * Math.abs(gs) * 0.7;
-    const pelvis = V.add(V.add(O, lean), V.add(V.mul(UP, lerp(2.45, 2.3, sit) - sq * 1.1 + bob + breath * 2), V.mul(fwd, -lerp(2.2, 0.5, sit))));
-    const pitch = lerp(0.6, 1.16, sit) - sq * 0.25 + rk * (1 - sit) * (reachPitch < 0 ? reachPitch * 0.55 : reachPitch * 0.3) + mvk * gs * 0.12;
+    const tall = this.tall * sit, nod = this.prepNod || 0;
+    const pelvis = V.add(V.add(O, lean), V.add(V.mul(UP, lerp(2.45, 2.3, sit) + tall * 1.5 - sq * 1.1 + bob + breath * 2 + Math.max(0, nod) * 1.1), V.mul(fwd, -lerp(2.2, 0.5, sit))));
+    const pitch = lerp(0.6, 1.16, sit) + tall * 0.2 - sq * 0.25 + rk * (1 - sit) * (reachPitch < 0 ? reachPitch * 0.55 : reachPitch * 0.3) + mvk * gs * 0.12 + nod * 0.16;
     this.rootP = pelvis; this.rootQ = Q.euler(h, pitch, Math.sin(t * 0.7) * 0.02);
     P.rootP = pelvis; P.rootQ = this.rootQ;
     const ext = rk * (1 - sit) * 0.8 + mvk * (0.25 + 0.3 * gc);
-    const s0 = lerp(-0.4, -0.2, sit) + ext * 0.3 + sq * 0.2 + breath, s1 = lerp(-0.45, -0.3, sit) + ext * 0.32 + sq * 0.2 - breath;
+    const s0 = lerp(-0.4, -0.2, sit) + ext * 0.3 + sq * 0.2 + breath + tall * 0.1 + nod * 0.1, s1 = lerp(-0.45, -0.3, sit) + ext * 0.32 + sq * 0.2 - breath + tall * 0.12 + nod * 0.1;
     const bN = lerp(0.15, -0.3, sit) + ext * 0.12, bH = lerp(0.2, -0.42, sit);
     P.spine[0] = Q.euler(0, s0, 0); P.spine[1] = Q.euler(0, s1, 0);
     const chestQ = Q.mul(Q.mul(this.rootQ, P.spine[0]), P.spine[1]);
@@ -359,8 +396,9 @@
     const sq = this.squash.x;
     const surf = V.add(a.p, [0, cl.climb, 0]);
     const q = Q.mul(R, Q.fromAxes(UP, n, V.cross(UP, n)));
-    this.rootQ = Q.mul(q, Q.euler(0, lerp(-0.12, 0.2, fl) - sq * 0.2, Math.sin(t * 0.8) * 0.03));
-    this.rootP = V.add(V.add(surf, V.mul(n, 2.3 - sq * 0.8 + 0.5 * fl)), V.mul(up, -4));
+    const nod = (this.prepNod || 0) * fl;
+    this.rootQ = Q.mul(q, Q.euler(0, lerp(-0.12, 0.2, fl) - sq * 0.2 + nod * 0.14, Math.sin(t * 0.8) * 0.03));
+    this.rootP = V.add(V.add(surf, V.mul(n, 2.3 - sq * 0.8 + 0.5 * fl + Math.max(0, nod) * 0.5)), V.mul(up, -4));
     P.rootP = this.rootP; P.rootQ = this.rootQ;
     P.spine[0] = Q.euler(0, 0.1, 0); P.spine[1] = Q.euler(0, 0.12, 0);
     const chestQ = Q.mul(Q.mul(this.rootQ, P.spine[0]), P.spine[1]);
@@ -382,6 +420,49 @@
     P.billow = 0; P.flutter = 0; P.memFold = 1;
     this.pos = V.add(surf, V.mul(n, 3));
     this.earFoldT = 0;
+    this.applyFace(dt);
+  };
+
+  // ---- inside the nest hollow: it goes in head first (turn 0), turns round in the dark, and looks out
+  //      over the doorstep (turn 1); `rest` lays the chin down on the bed of leaves ----
+  Glider.prototype.poseNest = function (dt) {
+    const P = this.rig.pose, rig = this.rig, t = this.time, ns = this.nest, N = W.nest;
+    const hin = Math.atan2(N.n[2], -N.n[0]);
+    const tu = smooth(0, 1, ns.turn), ball = Math.sin(tu * Math.PI), rest = ns.rest;
+    const h = hin + Math.PI * tu, fwd = fwdOf(h), lat = latOf(h);
+    const breath = Math.sin(t * lerp(13.5, 4.2, rest)) * lerp(0.012, 0.03, rest);
+    const sq = this.squash.x;
+    const pel = N.at(0, ns.v - rest * 0.5 - sq * 0.6, ns.dp);
+    this.rootP = pel; this.rootQ = Q.euler(h, lerp(0.2, 0.06, tu) - rest * 0.1, 0);
+    P.rootP = pel; P.rootQ = this.rootQ;
+    P.spine[0] = Q.euler(ball * 0.5, -0.1 - ball * 0.55 + breath, 0); P.spine[1] = Q.euler(ball * 0.5, -0.14 - ball * 0.55 - breath - rest * 0.12, 0);
+    const chestQ = Q.mul(Q.mul(this.rootQ, P.spine[0]), P.spine[1]);
+    const gz = this.gaze(dt, chestQ, rig.wp[rig.B.head], 0.08, 0.12, 1.3);
+    // chin down on the leaves, face turned a little to one side
+    P.spine[2] = Q.nlerp(gz.neck, Q.euler(0.22, -0.3, 0.1), rest); P.spine[3] = Q.nlerp(gz.head, Q.euler(0.3, -0.42, 0.3), rest);
+    rig.solveSpine();
+    const cq = rig.wq[rig.B.chest], pq = rig.wq[rig.B.pelvis];
+    const paws = ns.paws * tu, push = (1 - tu) * smooth(1.5, -2.5, ns.dp);
+    for (let si = 0; si < 2; si++) {
+      const s = si ? -1 : 1, A = P.arm[si], L = P.leg[si];
+      // paws tucked under the chest; looking out, they come to rest on the doorstep
+      let at = rig.bindToWorld(rig.B.chest, [9.6, -2.7, 1.5 * s]);
+      const lipP = V.add(V.mad(N.onSurf(-1.75 * s, -N.b + 0.55), N.n, 0.75), [0, 0.55, 0]);
+      at = V.lerp(at, lipP, paws);
+      A.t = at; A.pole = Q.rot(cq, [-0.4, -0.6, 0.3 * s]);
+      A.hd = V.norm(V.lerp(Q.rot(cq, [0.8, -0.3, 0.3 * s]), V.add(V.mul(fwd, 0.75), [0, -0.65, 0]), paws));
+      A.hu = V.norm(V.lerp(Q.rot(cq, [0, 1, 0]), V.add(V.mul(fwd, 0.6), [0, 0.8, 0]), paws)); A.curl = lerp(0.6, 0.5, paws);
+      // hind feet folded under; on the way in they push off the doorstep
+      let lt = rig.bindToWorld(rig.B.pelvis, [0.3, -2.4, 1.8 * s]);
+      lt = V.lerp(lt, V.mad(N.onSurf(1.7 * s, -N.b + 0.4), N.n, 0.7), push);
+      L.t = lt; L.pole = Q.rot(pq, [0.5, -0.2, 0.4 * s]);
+      L.hd = Q.rot(pq, [0.6, -0.6, 0.3 * s]); L.hu = Q.rot(pq, [0, 1, 0]); L.curl = 0.55;
+      this.handT[si] = A.t.slice(); this.footT[si] = L.t.slice();
+    }
+    const ts = rig.tailShape;
+    ts.droop = 0.12; ts.curl = 0; ts.side = Math.sin(t * 0.7) * 0.12; ts.stiff = 0.34;
+    P.billow = 0; P.flutter = 0; P.memFold = 1;
+    this.pos = V.mad(pel, fwd, 5.5);
     this.applyFace(dt);
   };
 

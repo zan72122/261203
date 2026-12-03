@@ -24,6 +24,7 @@
   const home = A8.Home ? new A8.Home(G, scene) : null;
   A8.home = home; A8.app.home = home;
   A8.care = A8.Care ? new A8.Care(A8.app) : null;
+  A8.eco = A8.Eco && home ? new A8.Eco(A8.app) : null;
 
   // ---------------- lights ----------------
   const LAMP = W.lampPos, MOON = W.moonDir;
@@ -58,8 +59,14 @@
     const fovT = 2 * Math.atan(0.2126 * Math.pow(Math.max(dist, 78) / 78, -0.6));
     const blurT = 1 - smooth(130, 620, dist);
     const k = snap ? 1 : 1 - Math.exp(-(2.2 + farK * 3.5) * dt);
-    cam.tgt = V.lerp(cam.tgt, tgtT, k);
-    cam.fov = lerp(cam.fov, fovT, snap ? 1 : 1 - Math.exp(-3.2 * dt));
+    // while it is busy with a leaf the viewer leans in: toward its tail, then toward the nest
+    const fo = A8.eco && A8.eco.focus;
+    cam.fk = lerp(cam.fk || 0, fo ? 1 : 0, snap ? 1 : 1 - Math.exp(-(fo ? 3.4 : 2.2) * dt));
+    if (fo) { cam.fp = cam.fp && cam.fk > 0.02 ? V.lerp(cam.fp, fo.p, 1 - Math.exp(-5 * dt)) : fo.p.slice(); cam.fz = fo.zoom; }
+    let tgtF = tgtT, fovF = fovT;
+    if (cam.fk > 0.001 && cam.fp) { tgtF = V.lerp(tgtT, cam.fp, cam.fk); fovF = 2 * Math.atan(Math.tan(fovT / 2) / lerp(1, cam.fz, cam.fk)); }
+    cam.tgt = V.lerp(cam.tgt, tgtF, k);
+    cam.fov = lerp(cam.fov, fovF, snap ? 1 : 1 - Math.exp(-3.2 * dt));
     cam.blur = lerp(cam.blur, blurT, snap ? 1 : 1 - Math.exp(-3 * dt));
     expo = lerp(expo, lerp(1.0, 2.1, smooth(200, 800, dist)), snap ? 1 : 1 - Math.exp(-2 * dt));
     // the viewer straightens up to watch it out over the garden (and so sees past the near branch);
@@ -123,6 +130,7 @@
 
   // ---------------- director ----------------
   const D = { phase: 'intro', t: 0, careT: 0, idleT: 0, sinceGlide: 0, act: null, actT: 0, nextAct: 2.5 };
+  const AUTO = num('auto', 36);
   const swaySpring = new Spring(0, 1.35, 0.16);
   let gust = 0;
   const perchX = 5;
@@ -172,12 +180,13 @@
     // the glide home is aimed so that, seen from the balcony, it sails straight across the moon
     const eye = V.add(W.camPos, [0, W.craneY, 0]);
     const zM = lerp(from[2], to[2], 0.27), via = V.mad(eye, MOON, (eye[2] - zM) / -MOON[2]);
-    glider.prepBob = 0;
+    glider.prepNod = 0;
     glider.startFlight(from, to, 'in', IN_DUR, via);
     D.phase = 'in'; D.t = 0;
     if (A8.audio) A8.audio.whoosh(IN_DUR, true);
   }
   function startOut() {
+    if (A8.eco && A8.eco.busy()) return;        // never in the middle of a leaf run
     D.phase = 'prep'; D.t = 0; D.act = null;
     const a = scene.trunkAt(farLow), to = V.mad(a.p, a.n, 3), pp = perchPos();
     glider.headingT = Math.atan2(-(to[2] - pp[2]), to[0] - pp[0]);
@@ -193,6 +202,8 @@
     if (A8.audio) A8.audio.whoosh(2.9, false);
   }
   const busy = () => D.act && D.act.busy;
+  // judging the distance before a leap: a few quick, clear nods of the head (up–down), eased in and out
+  const nod = (t, dur, amp) => (t > 0 && t < dur ? Math.sin(t * 15.2) * amp * smooth(0, 0.12, t) * (1 - smooth(dur - 0.16, dur, t)) : 0);
 
   // small self-motivated things it does while perched
   const acts = {
@@ -248,13 +259,18 @@
     if (D.phase === 'intro') {
       glider.lookPoint = W.camPos;
       const T = num('intro', 2.8);
-      // it sizes up the jump: little side-to-side head bobs to judge the distance
-      glider.prepBob = D.t > T - 1.0 ? Math.sin((D.t - (T - 1.0)) * 12) * 0.2 : 0;
+      // it sizes up the jump: the head bobs up and down to judge the distance
+      glider.prepNod = nod(D.t - (T - 1.35), 1.25, 0.4);
       if (D.t > T) startIn();
     } else if (D.phase === 'care') {
       D.careT += dt; D.sinceGlide += dt;
       const interacting = A8.care && A8.care.tick(dt);
-      if (!interacting) {
+      const ecoOn = A8.eco && A8.eco.tick(dt, interacting);
+      if (ecoOn) {
+        // gathering a leaf for the nest: nothing else butts in, and the urge to glide waits until it is done
+        if (D.act) endAct();
+        D.sinceGlide = Math.min(D.sinceGlide, AUTO - 6);
+      } else if (!interacting) {
         if (D.act) {
           D.actT += dt;
           if (D.act.tick) D.act.tick(D.actT);
@@ -264,14 +280,14 @@
           if (D.nextAct <= 0) pickAct();
         }
         // it gets the urge to glide again by itself (and always within the first minute)
-        if (D.sinceGlide > num('auto', 36) && !(D.act && D.act.name === 'blossom')) startOut();
+        if (D.sinceGlide > AUTO && !(D.act && D.act.name === 'blossom')) startOut();
       } else if (D.act) endAct();
     } else if (D.phase === 'prep') {
-      // turn to face the far tree, crouch, bob the head to judge the distance, wiggle, then leap
-      glider.crouch = smooth(0.5, 1.3, D.t);
+      // turn to face the far tree, bob the head up and down to judge the distance, crouch, then leap
+      glider.crouch = smooth(1.25, 1.95, D.t) * 1.0 + smooth(0.3, 0.6, D.t) * 0.15;
       glider.wander.yaw = 0;
-      glider.prepBob = D.t > 0.55 ? Math.sin((D.t - 0.55) * 11) * 0.22 * (1 - smooth(1.2, 1.5, D.t)) : 0;
-      if (D.t > 1.55) { glider.prepBob = 0; doOut(); }
+      glider.prepNod = nod(D.t - 0.5, 1.3, 0.44);
+      if (D.t > 2.1) { glider.prepNod = 0; doOut(); }
     } else if (D.phase === 'farwait') {
       // hop-climb up the trunk; at the top pivot round head-down, find us, bob to judge the distance, leap home
       const climbT = farHigh - farLow;
@@ -284,7 +300,7 @@
         D.readyT += dt;
         glider.cling.flipT = 1; glider.lookPoint = W.camPos;
         const T = D.hurry ? 1.25 : num('farwait', 2.3);
-        glider.prepBob = D.readyT > T - 0.75 ? Math.sin((D.readyT - (T - 0.75)) * 12) * 0.2 : 0;
+        glider.prepNod = nod(D.readyT - (T - 1.1), 1.05, 0.4);
         if (D.readyT > T) startIn();
       }
     }
@@ -320,6 +336,8 @@
     if (D.phase === 'farwait') { D.hurry = true; return; }
     if (D.phase !== 'care') return;
     if (A8.care && A8.care.down(e.clientX, e.clientY)) { ptr.mode = 'care'; return; }
+    // a touch on the leafy spray or on the nest hollow: "another leaf for the nest"
+    if (A8.eco && A8.eco.tap(e.clientX, e.clientY)) { ptr.mode = 'eco'; return; }
     ptr.mode = 'bg';
   }
   function onMove(e) {
@@ -335,7 +353,7 @@
     if (!ptr.down || e.pointerId !== ptr.id) return;
     ptr.down = false;
     if (ptr.mode === 'care' && A8.care) A8.care.up(e.clientX, e.clientY);
-    else if (ptr.mode === 'bg' && D.phase === 'care' && ptr.moved < 30) {
+    else if (ptr.mode === 'bg' && D.phase === 'care' && ptr.moved < 30 && !(A8.eco && A8.eco.busy())) {
       // tap on the limb → it bounds over; tap out in the night → it glides to the far tree
       const r = rayOf(e.clientX, e.clientY);
       const t = -r.o[2] / r.d[2], hx = r.o[0] + r.d[0] * t, hy = r.o[1] + r.d[1] * t;
@@ -359,13 +377,14 @@
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
-  A8.game = { D, cam, screenOf, rayOf, startOut, endAct, startAct, hitGlider, swaySpring, perchX, step: (dt) => step(dt), get time() { return time; }, addGust(g) { gust = Math.max(gust, g); } };
+  A8.game = { D, cam, screenOf, rayOf, startOut, endAct, startAct, hitGlider, swaySpring, perchX, autoT: AUTO, step: (dt) => step(dt), get time() { return time; }, addGust(g) { gust = Math.max(gust, g); } };
 
   // ---------------- frame ----------------
   function step(dt) {
     time += dt;
     direct(dt);
     glider.update(dt, time);
+    if (A8.eco) A8.eco.post(dt);
     if (A8.foods) A8.foods.update(dt, time);
     if (home) home.update(dt);
     if (A8.fx) A8.fx.update(dt);

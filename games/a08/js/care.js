@@ -17,6 +17,7 @@
     this.rand = rng(4);
     this.touchK = [0, 0, 0];
     this.after = 0;
+    this.locked = false;     // set while the glider is in the middle of a leaf run (see eco.js)
   }
   Care.prototype.busy = function () { return !!(this.drag || this.eat || this.onLimb); };
 
@@ -183,7 +184,8 @@
       it.p = dampV(it.p, this.drag.tgt, 18, dt);
       const vel = V.mul(V.sub(it.p, prev), 1 / Math.max(dt, 1e-3));
       it.q = Q.nlerp(it.q, Q.mul(Q.axis([0, 0, 1], clamp(-vel[0] * 0.004, -0.5, 0.5)), it.homeQ), sat(8 * dt));
-      if (!this.eat) {
+      // (while it is carrying a leaf home it finishes that first; the food simply waits in the fingers)
+      if (!this.eat && !this.locked) {
         glider.lookPoint = it.p; glider.sniff = 1; glider.sitT = 0; glider.holdT = 0;
         const dist = V.dist(it.p, glider.pos);
         // trot along the limb to stay near what is being offered
@@ -208,7 +210,7 @@
       it.t += dt;
       const u = sat(it.t / 0.22);
       it.p = V.lerp(it.from, rest, u * u);
-      if (!this.eat) {
+      if (!this.eat && !this.locked) {
         const side = it.limbX > glider.x ? -1 : 1;
         glider.xT = clamp(it.limbX + side * 5.4, -18, 16);
         glider.lookPoint = it.p; glider.sniff = 1; glider.sitT = 0;
