@@ -496,7 +496,9 @@
     var b = Sc.blobs, k = 0, i;
     for (i = 0; i < 12; i++) b[i * 4 + 3] = 0;
     for (i = 0; i < world.pigs.length && k < 10; i++) {
-      var pg = world.pigs[i], s = pg.scale / 0.27, lift = U.clamp(1 - pg.pos[1] / 0.14, 0, 1);
+      var pg = world.pigs[i], s = pg.scale / 0.27;
+      if (pg.hidden) continue;
+      var lift = U.clamp(1 - pg.pos[1] / 0.14, 0, 1);
       var fx = Math.cos(pg.yaw), fz = -Math.sin(pg.yaw), rearK = 1 - U.clamp(pg.pose.rear, 0, 1) * 0.7;
       b[k * 4] = pg.pos[0] - fx * 0.055 * s; b[k * 4 + 1] = pg.pos[2] - fz * 0.055 * s; b[k * 4 + 2] = 0.058 * s; b[k * 4 + 3] = 0.62 * lift; k++;
       b[k * 4] = pg.pos[0] + fx * 0.05 * s * rearK; b[k * 4 + 1] = pg.pos[2] + fz * 0.05 * s * rearK; b[k * 4 + 2] = 0.052 * s; b[k * 4 + 3] = 0.58 * lift * (0.4 + 0.6 * rearK); k++;
@@ -504,6 +506,8 @@
     var T = Sc.tunnel;
     if (k < 12) { b[k * 4] = T.x - T.ax[0] * 0.07; b[k * 4 + 1] = T.z - T.ax[1] * 0.07; b[k * 4 + 2] = 0.085; b[k * 4 + 3] = 0.6; k++; }
     if (k < 12) { b[k * 4] = T.x + T.ax[0] * 0.07; b[k * 4 + 1] = T.z + T.ax[1] * 0.07; b[k * 4 + 2] = 0.085; b[k * 4 + 3] = 0.6; k++; }
+    var Hy = A.Hay;
+    if (Hy && Hy.scale > 0.02) for (i = -1; i <= 1 && k < 12; i++) { b[k * 4] = Hy.cx + i * 0.15; b[k * 4 + 1] = Hy.cz + 0.03; b[k * 4 + 2] = 0.15; b[k * 4 + 3] = 0.42 * Hy.scale; k++; }
     gl.uniform4fv(prog.u.uBlob, b);
   }
   var NOCLIP = [-1e6, 1e6, 0, 0];
@@ -540,6 +544,7 @@
     R.attr('aPos', Sc.mesh.tunnel.pos, 3);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, Sc.mesh.tunnel.idx);
     gl.drawElements(gl.TRIANGLES, Sc.mesh.tunnel.count, gl.UNSIGNED_SHORT, 0);
+    if (A.Hay) A.Hay.drawShadow();
   };
 
   var LEAF_A = U.srgb(74, 140, 34), LEAF_B = U.srgb(196, 222, 128), GIANT_A = U.srgb(58, 128, 40), GIANT_B = U.srgb(206, 226, 150);
@@ -595,7 +600,7 @@
     // paws + forelegs
     for (i = 0; i < world.pigs.length; i++) {
       var pg = world.pigs[i];
-      if (!pg.paws) continue;
+      if (!pg.paws || pg.hidden) continue;
       for (var k = 0; k < 4; k++) if (pg.paws[k].on) drawMesh(Sc.mesh.paw, pg.paws[k].m, [0.15, 10, 0, 0]);
     }
     // leaves
@@ -623,6 +628,8 @@
     R.attr('aColA', h.c, 4, gl.UNSIGNED_BYTE, true, 8, 0, 1); R.attr('aColB', h.c, 4, gl.UNSIGNED_BYTE, true, 8, 4, 1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, R.strand.idx);
     G.inst.drawElementsInstancedANGLE(gl.TRIANGLES, R.strand.count, gl.UNSIGNED_SHORT, 0, h.n);
+    // the hay pile
+    if (A.Hay) A.Hay.draw();
   };
 
   Sc.drawLate = function (world) {
