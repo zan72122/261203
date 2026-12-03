@@ -994,13 +994,13 @@ window.A05.boot = function () {
       var T = 0.82, k = Math.floor(B.subT / T), ph = B.subT / T - k;
       c.down = ph < 0.62 ? 1 : 0.45; c.lookW = 0; c.noseRate = 8;
       if (ph < 0.5 && Math.random() < dt * 6) Snd.sniff();
-      if (ph >= 0.62 && B.nestPicks <= k) {
+      if (ph >= 0.62 && B.nestPicks <= k && B.nestPicks < 3) {
         B.nestPicks = k + 1;
         B.carry = Math.min(1, B.nestPicks / 3);
         Snd.rip(); grassBits(rabbit.mouthWorld(), 5, 0.4, 0, 0);
         c.earFlick = 0.6;
       }
-      if (B.nestPicks >= 3 && ph > 0.95) setSub('show');
+      if (B.subT >= 3 * T - 0.03) { B.carry = 1; setSub('show'); }
     } else if (B.sub === 'show') {
       // head up, cheeks bulging, a look at the child: "see how much I've got"
       c.down = 0; c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 9;
@@ -1015,7 +1015,7 @@ window.A05.boot = function () {
     if (!B.digDone || B.state === 'tunnel' || B.state === 'emerge' || B.state === 'dig') return;
     // in mid-leap or flat on its side: it lands / gets up first, then goes
     if (B.state === 'binky' || B.state === 'flop') { B.tunnelWant = from; B.tunnelWantT = B.gameT; return; }
-    B.tunnelWant = null;
+    B.tunnelWant = null; rabbit.ctl.down = 0;
     B.tunnelFrom = from; B.tunnelTo = (from === HOLE_A) ? HOLE_B : HOLE_A; B.lastTunnelT = B.gameT;
     setState('tunnel', 'go');
   }
@@ -1375,6 +1375,10 @@ window.A05.boot = function () {
       // (the camera hardly follows the leap itself: the rabbit rises against a picture that stays put, lawn at the bottom)
       focus = [rp[0] * 0.86, 5 + B.bk.hMax * 0.44 + B.yOff * 0.22, rp[2] - 6];
       fov = M.clamp(2 * Math.atan((B.bk.hMax + 30) * 0.5 / dC) * 180 / Math.PI, 38, 52);
+      // ... but never so little that the paws and ears leave the top of the screen
+      var dHr = Math.hypot(rp[0] - cam.eye[0], rp[2] - cam.eye[2]), dHf = Math.hypot(focus[0] - cam.eye[0], focus[2] - cam.eye[2]);
+      var aTop = Math.atan2(B.yOff + 30 - cam.eye[1], dHr) - fov * 0.5 * Math.PI / 180 + 0.04;
+      focus[1] = Math.max(focus[1], cam.eye[1] + dHf * Math.tan(aTop));
       cam.kAt = 5.5; cam.kFov = 5;
     } else if (B.state === 'nest') {
       var hpn = headPos();
