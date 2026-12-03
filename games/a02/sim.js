@@ -537,6 +537,19 @@
       sc.q = M.qNorm(M.qMul(M.qAxis([0.3, 0.2, 0.93], -5.0 * dt), sc.q));
       if (sc.pos[0] > 3.4 || sc.t > 4) { sc.on = false; sc.st = 'none'; stats.scentNext = time + 1.2; }
     }
+    if (sc.st === 'rest' && !(H.mode === 'anoint' && H.sub >= AN.SNIFF && H.sub <= AN.LICK)) {
+      // she never ends up sitting on it: a foot or a rolling ball just nudges it along the floor
+      const f = fwd(), dx = sc.pos[0] - H.x, dz = sc.pos[2] - H.z, c = H.curl;
+      const rx = M.lerp(Hog.DIM[0], Hog.DIM[3], c) + 0.10, rz = M.lerp(Hog.DIM[2], Hog.DIM[3], c) + 0.10;
+      const lx = (dx * f[0] + dz * f[1]) / rx, lz = (-dx * f[1] + dz * f[0]) / rz, l = Math.hypot(lx, lz);
+      if (l < 1) {
+        const ux = l > 0.02 ? lx / l : 0, uz = l > 0.02 ? lz / l : 1, k = Math.min(1, 9 * dt) * (1 - l);
+        const px = ux * rx * k, pz = uz * rz * k;
+        sc.pos[0] = M.clamp(sc.pos[0] + px * f[0] - pz * f[1], ROAM.x0 - 0.25, ROAM.x1 + 0.35);
+        sc.pos[2] = M.clamp(sc.pos[2] + px * f[1] + pz * f[0], ROAM.z0 - 0.4, ROAM.z1 + 0.5);
+        sc.wob = Math.max(sc.wob, 0.25);
+      }
+    }
     // scent you can see: soft specks rising from a flower that still smells new
     if (sc.fresh && (sc.st === 'rest' || sc.st === 'held' || sc.st === 'topple')) sc.puff += dt * 9;
     while (sc.puff >= 1) {

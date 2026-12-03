@@ -160,7 +160,8 @@
       }
       return { buf: G.buffer(new Float32Array(v)), n: v.length / 3 };
     };
-    B.spineRib = ribbon([[0, 0.55], [0.10, 1.0], [0.62, 0.80], [1, 0]]);
+    // extra rows keep the plain spine's straight taper but let a frothed one round off at the tip
+    B.spineRib = ribbon([[0, 0.55], [0.10, 1.0], [0.36, 0.90], [0.62, 0.80], [0.80, 0.421], [0.93, 0.147], [1, 0]]);
     B.furRib = ribbon([[0, 1.0], [0.5, 0.8], [1, 0]]);
 
     // ---- spines: jittered golden-angle lattice on the rest cap ----
@@ -199,7 +200,7 @@
       }
       for (let k = 0; k < 12; k++) add([LH * (0.89 + fr() * 0.11), -0.040 - fr() * 0.038, (fr() - 0.5) * 0.066], 0.017 + fr() * 0.022, fr() * 0.55);
       for (let k = 0; k < 12; k++) add([LH * (0.74 + fr() * 0.20), -0.074 - fr() * 0.040, (fr() - 0.5) * 0.080], 0.019 + fr() * 0.024, 0.28 + fr() * 0.58);
-      const m = Mesh.sphere(14, 9); B.blob = Mesh.build(m.verts, m.idx);
+      const m = Mesh.sphere(12, 8); B.blob = Mesh.build(m.verts, m.idx);
       B.foamInst = gl.createBuffer();
     }
     // ---- tongue: rebuilt every frame it is out (a few rings along a curve from the mouth to wherever it reaches) ----
