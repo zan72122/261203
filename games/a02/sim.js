@@ -10,12 +10,19 @@
   const SND = (n, a, b) => { if (A.Audio && A.Audio[n]) A.Audio[n](a, b); };
 
   let H, toy, treats, crumbs, pointers, time, lastInput, treatSeq, stats;
-  let cam;
+  let cam, scent, wisps;
+  const Foam = Hog.Foam;
+  // self-anointing: the stages, in the order the real animal goes through them
+  const AN = { NOTICE: 0, GO: 1, SNIFF: 2, LICK: 3, FROTH: 4, TWIST: 5, DONE: 6 };
+  const FOAM_HOLD = 34, FOAM_FADE = 30;          // the coat stays, then pops away bubble by bubble
+  const SCENT_REST_Y = 0.109, SCENT_STAND_Y = 0.215, SCENT_LEVER = 0.17;
+  const SCENT_COL = [[1.0, 0.50, 0.74], [1.0, 0.80, 0.22], [0.70, 0.55, 1.0]];
 
   Sim.reset = function () {
     time = 0; lastInput = -100; treatSeq = 0;
     treats = []; crumbs = []; pointers = {};
-    stats = { curled: 0, fed: 0, dragged: false, show: 0, showT: 0, toyEvent: false, toyAt: 25, selfFed: -100, toySniffed: false };
+    stats = { curled: 0, fed: 0, dragged: false, show: 0, showT: 0, toyEvent: false, toyAt: 25, selfFed: -100, toySniffed: false,
+      scentEvent: false, scentAt: 8, scentN: 0, anoints: 0, anointEnd: -100, scentTouched: false, scentTouchAt: -100, popSnd: 0 };
     H = {
       x: 0.85, z: -0.35, yaw: PI * 0.92, v: 0, w: 0, mode: 'wander', mt: 0, sub: 0, st: 0,
       target: [0.1, -0.1], pause: null, pauseT: 0,
@@ -29,17 +36,26 @@
       ballQ: M.qIdent(), ballV: [0, 0], ballT: 0, qFrom: null, qTo: null,
       touches: [{ d: [0, 1, 0], s: 0 }, { d: [0, 1, 0], s: 0 }, { d: [0, 1, 0], s: 0 }, { d: [0, 1, 0], s: 0 }], touchI: 0,
       food: null, petT: 0, trust: 0, wiggle: 0,
+      bend: 0, bendTo: 0, neck: 0, neckTo: 0, hroll: 0, hrollTo: 0, lean: 0, leanTo: 0, hov: null,
+      tng: { ext: 0, to: 0, tip: [0, 0, 0], bow: [0, 0, 0], fwd: 0.5 }, an: null,
     };
+    scent = { on: false, st: 'none', kind: 0, pos: [0, 5, 0], q: M.qIdent(), az: 0, fresh: false, t: 0, vel: [0, 0, 0], wob: 0, scale: 1, puff: 0 };
+    wisps = [];
+    if (Foam.amt) Foam.clear(); Foam.mouth = 0; Foam.tip = 0;
     H.feet = idealFeet();
     toy = { on: false, pos: [3, 1, 0], vel: [0, 0, 0], q: M.qIdent(), grab: false, rest: false, lastHit: -10 };
-    cam = { at: [0, 0.2, 0], dist: 4.48, pitch: 0.353, zoom: 0, zoomTo: 0 };
-    Sim.H = H; Sim.toy = toy; Sim.stats = stats;
+    cam = { at: [0, 0.2, 0], dist: 4.48, pitch: 0.353, zoom: 0, zoomTo: 0, lift: 0 };
+    Sim.H = H; Sim.toy = toy; Sim.stats = stats; Sim.scent = scent;
   };
 
   // ---------- helpers ----------
   const fwd = () => [Math.cos(H.yaw), -Math.sin(H.yaw)];
   function rootMat() { return M.mmul(M.trans(H.x, 0, H.z), M.rotY(H.yaw)); }
-  function idealFeet() { const r = rootMat(); return Hog.FEET_REST.map((f) => M.tp(r, f)); }
+  function idealFeet() {      // where the feet want to be; they shuffle round when the trunk bends
+    const r = rootMat(), P = { bend: H.bend, curl: 0 }, sp = 1 + 0.22 * Math.min(1, Math.abs(H.bend));
+    return Hog.FEET_REST.map((f, i) => M.tp(r, Hog.bendPt([f[0], f[1], f[2] * (i < 2 ? sp : 1)], f[0], P)));
+  }
+  const absorbed = () => H.mode === 'anoint' && H.sub >= AN.LICK;   // lost in it: a poke will not stop her
   function setMode(m) { H.mode = m; H.mt = 0; H.sub = 0; H.st = 0; }
   Sim.setMode = setMode;
   function dishItems() {
@@ -57,8 +73,8 @@
   function addTouch(d, s) {
     const t = H.touches[H.touchI]; H.touchI = (H.touchI + 1) % 4; t.d = d; t.s = s;
   }
-  function crumb(p, col, n) {
-    for (let i = 0; i < n; i++) crumbs.push({ p: p.slice(), v: [M.rand(-0.35, 0.35), M.rand(0.2, 0.8), M.rand(-0.35, 0.35)], s: M.rand(0.008, 0.016), c: col, life: M.rand(5, 9), rest: false });
+  function crumb(p, col, n, life) {
+    for (let i = 0; i < n; i++) crumbs.push({ p: p.slice(), v: [M.rand(-0.35, 0.35), M.rand(0.2, 0.8), M.rand(-0.35, 0.35)], s: M.rand(0.008, 0.016), c: col, life: life ? M.rand(life * 0.6, life) : M.rand(5, 9), rest: false });
     if (crumbs.length > 90) crumbs.splice(0, crumbs.length - 90);
   }
 
@@ -71,6 +87,15 @@
     if (toy.on) {
       const h = raySphere(ray, toy.pos, W.BALL_R * 2.0);
       if (h) { p.role = 'toy'; toy.grab = true; toy.rest = false; p.vel = [0, 0]; return p; }
+    }
+    // the flower
+    if (scent.on && (scent.st === 'rest' || scent.st === 'held')) {
+      const h = raySphere(ray, scent.pos, 0.20);
+      if (h) {
+        p.role = 'scent'; scent.st = 'held'; scent.vel = [0, 0, 0]; SND('pick');
+        stats.scentTouched = true; stats.scentTouchAt = time; scentWake();
+        return p;
+      }
     }
     // hedgehog
     const hh = hogHit(ray);
@@ -109,6 +134,9 @@
       const hp = floorHit(ray, 0.24);
       if (hp) { clampPt(hp, 0.25); p.treat.pos = M.mix3(p.treat.pos, hp, 0.6); }
       if (p.moved > 30) stats.dragged = true;
+    } else if (p.role === 'scent') {
+      const hp = floorHit(ray, 0.26);
+      if (hp && p.moved > 10) { clampPt(hp, 0.2); scent.pos = M.mix3(scent.pos, hp, 0.6); }
     } else if (p.role === 'toy') {
       const hp = floorHit(ray, W.BALL_R + 0.02);
       if (hp) {
@@ -131,8 +159,12 @@
         const hh = hogHit(ray);
         if (hh && p.moved > 14) {     // stroking
           addTouch(hh.dir, -0.9);
-          if (H.mode !== 'petted' && H.mode !== 'startle' && H.mode !== 'ball') { setMode('petted'); }
+          if (H.mode !== 'petted' && H.mode !== 'startle' && H.mode !== 'ball' && !absorbed()) { setMode('petted'); }
           H.petT = time; p.pet = true;
+          if (Foam.any && !absorbed()) {   // a stroking hand wipes the froth away
+            const cd = Hog.dirToCanon(Sim.pose(), hh.dir);
+            if (cd) Foam.wipe(cd, 0.42, 0.16);
+          }
         }
       }
     }
@@ -154,6 +186,11 @@
         const k = M.clamp((d - 1.0) * 0.9 + 1.9, 1.9, 3.0);
         t.vel = [dx * k + M.rand(-0.2, 0.2), 4.6, dz * k + M.rand(-0.2, 0.2)]; stats.dragged = stats.dragged || stats.fed > 0;
       }
+    } else if (p.role === 'scent') {
+      // let go: it drops; a mere tap makes it hop and give off a fresh puff of scent
+      const tap = p.moved < 14;
+      scent.st = 'drop'; scent.vel = [0, tap ? 3.3 : 0, 0];
+      if (tap) { scent.puff = 14; SND('pof', 0.6); }
     } else if (p.role === 'toy') {
       toy.grab = false; const v = p.vel || [0, 0], sp = Math.hypot(v[0], v[1]), k = sp > 3.2 ? 3.2 / sp : 1;
       toy.vel = [v[0] * k, 0, v[1] * k];
@@ -164,6 +201,7 @@
     }
   };
   Sim.poke = function (dir) {
+    if (absorbed()) { H.vy = 0.5; SND('huff', 0.25); return; }
     if (H.mode === 'ball' || H.mode === 'peek' || H.mode === 'startle') {
       if (H.mode === 'peek') { setMode('ball'); }
       H.ballT = Math.max(H.ballT, 1.7); H.vy = 0.9; SND('huff', 0.6);
@@ -172,7 +210,7 @@
     startle();
   };
   function startle() {
-    if (H.mode === 'ball' || H.mode === 'startle') return;
+    if (H.mode === 'ball' || H.mode === 'startle' || absorbed()) return;
     if (H.food) { H.food.eating = false; if (!H.food.held) H.food.rest = false; H.food = null; }
     H.chewing = false;
     setMode('startle'); H.vy = 1.5; SND('huff', 1);
@@ -296,14 +334,23 @@
   function behave(dt) {
     H.mt += dt; H.st += dt;
     H.look = null; H.sniffTo = 0.22; H.pitchTo = 0; H.squintTo = 0; H.splatTo = 0; H.jawTo = 0; H.chewing = false;
+    H.bendTo = 0; H.neckTo = 0; H.hrollTo = 0; H.leanTo = 0; H.hov = null; H.tng.to = 0;
     const m = H.mode;
-    if (m === 'wander') {
+    // a strange new smell comes before everything except the mouthful she is already chewing
+    if (scentCalls() && (m === 'wander' || m === 'follow' || m === 'dish' || m === 'toy' || (m === 'seek' && H.sub < 2))) {
+      if (H.food) { H.food.eating = false; H.food = null; }
+      setMode('anoint'); H.an = { licks: 0, bub: 0, plan: null, i: 0, t: 0, snd: false, faced: false, tt: 0 }; return;
+    }
+    if (m === 'anoint') { anoint(dt); }
+    else if (m === 'wander') {
       const ht = heldTreat(), fp = floorPointer(), nt = nearestTreat();
       if (nt) { H.food = nt; setMode('seek'); return; }
       if (ht || fp) { setMode('follow'); return; }
       if (stats.toySniffed && time - stats.toySniffAt > 50) stats.toySniffed = false;
       if (toy.on && !stats.toySniffed && toy.rest && !toy.grab && stats.show >= 3) { setMode('toy'); return; }
-      if (time - lastInput > 6 && time - stats.selfFed > 34 && time - (stats.lastFed || -99) > 16 && time > 9.5 && (!stats.toyEvent ? time < stats.toyAt - 12 : true)) { stats.selfFed = time; setMode('dish'); return; }
+      if (time - lastInput > 6 && time - stats.selfFed > 34 && time - (stats.lastFed || -99) > 16 && stats.toyEvent && time - stats.anointEnd > 8 && scent.st !== 'fall') { stats.selfFed = time; setMode('dish'); return; }
+      // a flower she already knows: a passing sniff when it has just been touched
+      if (scent.on && !scent.fresh && scent.st === 'rest' && time - stats.scentTouchAt < 0.6 && H.sub !== 1) { H.target = clampXZ(standBy(scent.pos, STANDOFF)); H.sub = 1; H.pause = 'sniffFloor'; H.mt = 0; }
       if (H.sub === 0) {
         H.target = [M.rand(ROAM.x0 + 0.2, ROAM.x1 - 0.2), M.rand(ROAM.z0 + 0.2, ROAM.z1 - 0.15)];
         H.pause = ['sniffFloor', 'sniffAir', 'look', 'sniffFloor', 'yawn'][Math.floor(Math.random() * 4.6)];
@@ -436,6 +483,184 @@
     }
     if (m !== 'ball' && m !== 'peek' && m !== 'startle' && m !== 'uncurl') { H.curlTo = 0; if (m !== 'petted') H.erectTo = m === 'watch' ? 0.3 : 0.08; H.hoodTo = m === 'watch' ? 0.35 : 0; }
   }
+  // ---------- the flower: a strange new smell that drifts in on the breeze ----------
+  function scentCalls() { return scent.on && scent.fresh && scent.st !== 'leave' && H.curl < 0.1; }
+  function scentWake() {       // handled again after a while: the smell is strong and new once more
+    if (!scent.fresh && H.mode !== 'anoint' && time - stats.anointEnd > 20) scent.fresh = true;
+  }
+  function standBy(p, r) { const dx = H.x - p[0], dz = H.z - p[2], d = Math.hypot(dx, dz) || 1; return [p[0] + dx / d * r, p[2] + dz / d * r]; }
+  const scentH = () => [Math.sin(scent.az), 0, Math.cos(scent.az)];
+  function scentRestQ() {      // lying on its side: stem on the floor, the bloom tipped up towards us
+    const h = scentH();
+    return M.qMul(M.qAxis([h[2], 0, -h[0]], 0.995), M.qAxis([0, 1, 0], scent.spin || 0));
+  }
+  const SCENT_HELD_Q = M.qAxis([1, 0, 0], 0.42);
+  function launchScent() {
+    stats.scentEvent = true;
+    // it comes down a little towards us from her, so she ends up three-quarter on while she works
+    const side = H.x > 0.2 ? -1 : 1;
+    let tx = M.clamp(H.x + side * 1.10, -0.95, 1.05), tz = M.clamp(H.z + 0.80, -0.70, 0.74);
+    const dx = tx - DISH.pos[0], dz = tz - DISH.pos[2], dd = Math.hypot(dx, dz);
+    if (dd < 0.95) { tx = DISH.pos[0] + 0.95; tz = Math.min(tz, 0.55); }
+    scent.on = true; scent.st = 'fall'; scent.t = 0; scent.kind = stats.scentN++ % 3; scent.fresh = true; scent.scale = 1; scent.wob = 0;
+    scent.az = M.rand(-0.45, 0.45) - side * 0.25; scent.spin = scent.az + (Math.random() < 0.5 ? 0 : PI) + M.rand(-0.3, 0.3);   // leaf lies flat
+    const h = scentH();
+    scent.to = [tx - h[0] * SCENT_LEVER, SCENT_STAND_Y, tz - h[2] * SCENT_LEVER];
+    scent.from = [scent.to[0] - 1.9, 3.0, scent.to[2] - 1.5];
+    scent.pos = scent.from.slice(); scent.q = M.qIdent();
+    SND('breeze');
+  }
+  Sim.launchScent = launchScent;
+  function scentPhysics(dt) {
+    if (!scent.on) return;
+    const sc = scent; sc.t += dt; sc.wob = Math.max(0, sc.wob - dt * 2.4);
+    if (sc.st === 'fall') {            // a slow, swaying, spinning drift down
+      const T = 3.3, u = Math.min(1, sc.t / T), e = 1 - Math.pow(1 - u, 1.7), k = 1 - u;
+      sc.pos = [M.lerp(sc.from[0], sc.to[0], u * u * (3 - 2 * u)) + Math.sin(u * 10.5) * 0.24 * k, M.lerp(sc.from[1], sc.to[1], e), M.lerp(sc.from[2], sc.to[2], u) + Math.cos(u * 8.0) * 0.12 * k];
+      const tilt = M.qAxis([Math.cos(u * 10.5), 0, Math.sin(u * 7.0)], 0.30 * k + 0.05);
+      sc.q = M.qMul(tilt, M.qAxis([0, 1, 0], sc.spin + (1 - e) * 9.0));
+      if (u >= 1) startTopple();
+    } else if (sc.st === 'held') {
+      sc.q = M.qSlerp(sc.q, SCENT_HELD_Q, 1 - Math.exp(-10 * dt));
+    } else if (sc.st === 'drop') {
+      sc.vel[1] -= G * 0.55 * dt; sc.pos[1] += sc.vel[1] * dt;
+      sc.q = M.qSlerp(sc.q, SCENT_HELD_Q, 1 - Math.exp(-6 * dt));
+      if (sc.pos[1] <= SCENT_STAND_Y && sc.vel[1] <= 0) { sc.pos[1] = SCENT_STAND_Y; startTopple(); }
+    } else if (sc.st === 'topple') {   // the stem touches, and it tips over onto its side
+      const u = Math.min(1, sc.t / 0.42), e = u * u * (3 - 2 * u);
+      sc.pos = M.mix3(sc.p0, sc.p1, e); sc.pos[1] += Math.sin(Math.PI * u) * 0.012;
+      sc.q = M.qSlerp(sc.q0, sc.q1, e);
+      if (u >= 1) { sc.st = 'rest'; sc.wob = 0.6; SND('pof', 0.5); }
+    } else if (sc.st === 'leave') {    // the breeze takes it away again
+      sc.vel[0] += 2.6 * dt; sc.vel[1] += 1.1 * dt;
+      sc.pos = [sc.pos[0] + sc.vel[0] * dt, sc.pos[1] + sc.vel[1] * dt, sc.pos[2] - 0.25 * dt];
+      sc.q = M.qNorm(M.qMul(M.qAxis([0.3, 0.2, 0.93], -5.0 * dt), sc.q));
+      if (sc.pos[0] > 3.4 || sc.t > 4) { sc.on = false; sc.st = 'none'; stats.scentNext = time + 1.2; }
+    }
+    // scent you can see: soft specks rising from a flower that still smells new
+    if (sc.fresh && (sc.st === 'rest' || sc.st === 'held' || sc.st === 'topple')) sc.puff += dt * 9;
+    while (sc.puff >= 1) {
+      sc.puff -= 1; if (wisps.length > 70) break;
+      const a = M.rand(0, 6.28), r = M.rand(0, 0.07);
+      wisps.push({ p: [sc.pos[0] + Math.cos(a) * r, sc.pos[1] + 0.02, sc.pos[2] + Math.sin(a) * r], v: [M.rand(-0.05, 0.05), M.rand(0.10, 0.22), M.rand(-0.05, 0.05)], life: 0, max: M.rand(1.4, 2.3), s: M.rand(0.040, 0.075), ph: M.rand(0, 6.28), c: SCENT_COL[sc.kind] });
+    }
+    const drawn = H.mode === 'anoint' && H.sub === AN.SNIFF && H.curl < 0.3;
+    const nose = drawn ? Hog.noseWorld(Sim.pose()) : null;
+    for (let i = wisps.length - 1; i >= 0; i--) {
+      const w = wisps[i]; w.life += dt;
+      w.v[0] += Math.sin(time * 2.3 + w.ph) * 0.25 * dt; w.v[2] += Math.cos(time * 1.9 + w.ph * 1.7) * 0.25 * dt;
+      if (nose) {                       // ...and drawn in by a busy nose
+        const d = M.sub(nose, w.p), l = M.len(d);
+        if (l < 0.6) { const k = 2.6 * dt / Math.max(l, 0.08); w.v = M.add(M.mul(w.v, 1 - 2.5 * dt), M.mul(d, k)); if (l < 0.04) w.life = Math.max(w.life, w.max - 0.12); }
+      }
+      w.p = M.add(w.p, M.mul(w.v, dt));
+      if (w.life >= w.max) wisps.splice(i, 1);
+    }
+  }
+  function startTopple() {
+    const sc = scent, h = scentH();
+    sc.st = 'topple'; sc.t = 0; sc.p0 = sc.pos.slice(); sc.q0 = sc.q.slice(); sc.q1 = scentRestQ();
+    sc.p1 = [M.clamp(sc.pos[0] + h[0] * SCENT_LEVER, ROAM.x0 - 0.25, ROAM.x1 + 0.35), SCENT_REST_Y, M.clamp(sc.pos[2] + h[2] * SCENT_LEVER, ROAM.z0 - 0.4, ROAM.z1 + 0.5)];
+  }
+
+  // ---------- self-anointing ----------
+  // What a real hedgehog does, in its real order: a strange new smell -> sniff -> lick it -> chew up a white froth
+  // in the mouth -> twist right round and spread the froth over its own spines with a long tongue.
+  // (Played up for the game: how much froth there is, and how often it happens.)
+  function dabPlan(s) {        // s: which flank first (+1 = her right). f / ph: where on the mantle the tongue wipes
+    const side = (k) => [
+      { s: k, f: 0.66, ph: 1.20, df: -0.12, dph: 0.62, roll: 0.34, bend: 1.70, rad: 0.60 },   // shoulder, back along the upper flank
+      { s: k, f: 0.34, ph: 1.25, df: -0.06, dph: 1.00, roll: 0.44, bend: 1.90, rad: 0.62 },   // up over the back
+      { s: k, f: 0.86, ph: 1.65, df: -0.20, dph: 0.62, roll: 0.36, bend: 2.00, rad: 0.60 },   // low on the flank, further back
+    ];
+    return side(s).concat(side(-s));
+  }
+  function anoint(dt) {
+    const an = H.an, f = fwd(), sp = scent.pos, sd = Math.hypot(sp[0] - H.x, sp[2] - H.z);
+    const reach = STANDOFF + 0.12;
+    if (H.sub <= AN.LICK && !scentCalls()) { setMode('wander'); return; }
+    if (H.sub === AN.NOTICE) {            // something new is in the air
+      H.look = sp; H.lookK = 1; H.sniffTo = 1; H.pitchTo = 0.08;
+      const da = M.angDiff(H.yaw, Math.atan2(-(sp[2] - H.z), sp[0] - H.x));
+      H.v = M.damp(H.v, 0, 9, dt); H.w = M.damp(H.w, Math.abs(da) > 0.5 ? M.clamp(da * 3.2, -2.3, 2.3) : 0, 8, dt);
+      if (scent.st !== 'fall' && H.st > 0.7) { H.sub = AN.GO; H.st = 0; }
+    } else if (H.sub === AN.GO) {         // nose down, straight to it
+      H.look = sp; H.lookK = 1; H.sniffTo = 0.9; H.pitchTo = -0.04;
+      if (scent.st === 'drop' || scent.st === 'topple') { halt(dt); return; }
+      const arrived = steer(dt, sp[0], sp[2], 0.64, reach + (scent.st === 'held' ? 0.06 : 0));
+      if (arrived && Math.abs(H.v) < 0.22) { H.sub = AN.SNIFF; H.st = 0; }
+      else if (H.st > 9 && scent.st === 'rest') { H.sub = AN.SNIFF; H.st = 0; }
+    } else if (H.sub === AN.SNIFF) {      // sniff, sniff, sniff
+      halt(dt); H.look = sp; H.lookK = 1; H.sniffTo = 1; H.pitchTo = -0.05;
+      if (sd > reach + 0.30 || sd < reach - 0.30) { H.sub = AN.GO; H.st = 0; return; }
+      if (H.st > 1.5) { H.sub = AN.LICK; H.st = 0; an.licks = 0; }
+    } else if (H.sub === AN.LICK) {       // a few long licks
+      halt(dt); H.look = [sp[0], sp[1] + 0.05, sp[2]]; H.lookK = 1; H.sniffTo = 0.3; H.pitchTo = -0.05;
+      if (sd > reach + 0.32 || sd < reach - 0.32) { H.sub = AN.GO; H.st = 0; return; }
+      const T = 0.60, k = Math.floor(H.st / T), u = H.st / T - k;
+      H.jawTo = 0.62;
+      H.tng.to = k < 3 ? Math.sin(Math.PI * M.clamp(u * 1.12, 0, 1)) : 0;
+      H.tng.tip = [sp[0] - f[0] * 0.02, sp[1] + 0.015, sp[2] - f[1] * 0.02]; H.tng.bow = [0, 0.012, 0]; H.tng.fwd = 0.5;
+      if (k < 3 && u > 0.40 && an.licks === k) { an.licks++; SND('lick'); scent.wob = 1; }
+      if (H.st > T * 3 + 0.12) { scent.fresh = false; H.sub = AN.FROTH; H.st = 0; Foam.settle(); }
+    } else if (H.sub === AN.FROTH) {      // chewing it up: white froth swells round the mouth
+      halt(dt); H.chewing = true; H.sniffTo = 0.12; H.pitchTo = 0.05; H.squintTo = 0.30;
+      H.look = [H.x + f[0] * 0.9, 0.34, H.z + f[1] * 0.9]; H.lookK = 0.9;
+      Foam.mouth = Math.min(1, Foam.mouth + dt / 2.2);
+      an.bub -= dt; if (an.bub <= 0) { an.bub = M.rand(0.07, 0.17); SND('bubble', 0.5 + 0.5 * Foam.mouth); }
+      if (H.st > 2.7) {
+        H.sub = AN.TWIST; H.st = 0; an.i = 0; an.t = 0; an.snd = false; an.faced = false; an.tt = 0;
+        an.plan = dabPlan(Math.cos(H.yaw) >= 0 ? 1 : -1);      // the flank we can see goes first
+      }
+    } else if (H.sub === AN.TWIST) { twist(dt); }
+    else {                                // done: straighten up, lick the lips
+      halt(dt); H.sniffTo = 0.5; H.pitchTo = 0.06; H.jawTo = H.st < 0.7 ? 0.35 : 0;
+      H.look = [H.x + f[0] * 0.9, 0.30, H.z + f[1] * 0.9]; H.lookK = 0.8;
+      const nose = Hog.noseWorld(Sim.pose());
+      H.tng.to = H.st > 0.15 && H.st < 0.6 ? 0.9 : 0; H.tng.tip = [nose[0], nose[1] + 0.03, nose[2]]; H.tng.bow = [0, -0.03, 0]; H.tng.fwd = 0.5;
+      if (H.st > 1.1) { stats.anoints++; stats.anointEnd = time; H.trust = Math.min(4, H.trust + 0.5); setMode('happy'); }
+    }
+  }
+  function twist(dt) {
+    const an = H.an, d = an.plan[an.i], f = fwd();
+    if (!d) { halt(dt); H.sub = AN.DONE; H.st = 0; return; }
+    const s = d.s, newSide = an.i === 0 || an.plan[an.i - 1].s !== s;
+    H.jawTo = 0.62; H.squintTo = 0.25; H.sniffTo = 0.1;
+    if (newSide && !an.faced) {           // shuffle round so the flank she is about to do is the one we can see
+      const da = M.angDiff(H.yaw, -PI / 2 + s * 0.93);
+      an.tt = (an.tt || 0) + dt;
+      H.v = M.damp(H.v, 0, 9, dt); H.w = M.damp(H.w, M.clamp(da * 4.5, -2.6, 2.6), 9, dt);
+      H.look = [H.x + f[0] * 0.9, 0.26, H.z + f[1] * 0.9]; H.lookK = 0.8;
+      if (Math.abs(da) < 0.07 || an.tt > 3) { an.faced = true; an.t = 0; }
+      return;
+    }
+    halt(dt);
+    an.t += dt;
+    const Tin = newSide ? 0.55 : 0, Tr = 0.38, Ts = 0.62, Tb = 0.18;
+    H.bendTo = s * d.bend; H.leanTo = s * 0.10; H.hrollTo = -s * d.roll; H.neckTo = 0.05; H.pitchTo = -0.02;
+    const pose = Sim.pose(), mats = Hog.matrices(pose);
+    const t = an.t - Tin, u = M.clamp((t - Tr) / Ts, 0, 1), e = u * u * (3 - 2 * u);
+    const fc = d.f + d.df * e, pc = s * (d.ph + d.dph * e);
+    const tgt = Hog.mantleWorld(pose, mats, fc, pc, Hog.tipHeight(pose) * 0.80);
+    // the head goes as far round as the neck allows, aiming at where the tongue lands
+    const l = M.tp(M.invert(mats.neck), tgt.p);
+    H.hov = [M.clamp(Math.atan2(-l[2], l[0]), -1.27, 1.27), M.clamp(Math.atan2(l[1], Math.hypot(l[0], l[2])), -0.15, 0.60)];
+    if (t < 0) return;
+    H.tng.tip = tgt.p; H.tng.bow = [tgt.n[0] * 0.07, tgt.n[1] * 0.07 + 0.02, tgt.n[2] * 0.07]; H.tng.fwd = 0.22;
+    if (t < Tr) { H.tng.to = 1; Foam.tip = Math.min(1, Foam.tip + dt * 6); }
+    else if (t < Tr + Ts) {               // the tongue wipes along the spines and the froth goes on
+      H.tng.to = 1;
+      Foam.paint(Hog.canon(fc, pc), d.rad, dt * 5.2);
+      Foam.tip = Math.max(0.2, Foam.tip - dt * 1.5);
+      Foam.mouth = Math.max(0.05, Foam.mouth - dt * 0.92 / (an.plan.length * Ts));
+      if (!an.snd) { an.snd = true; SND('smear'); }
+    } else {
+      H.tng.to = 0; Foam.tip = Math.max(0, Foam.tip - dt * 7);
+      if (t > Tr + Ts + Tb) { an.i++; an.t = 0; an.snd = false; if (an.plan[an.i] && an.plan[an.i].s !== s) { an.faced = false; an.tt = 0; } }
+    }
+  }
+  Sim.AN = AN;
+
   function pauseAnim(kind, t, T) {
     const env = M.smooth(0, 0.3, t) * M.smooth(T, T - 0.3, t), f = fwd();
     if (kind === 'sniffFloor') { H.sniffTo = 1; H.pitchTo = -0.07 * env; H.look = [H.x + f[0] * 0.78 + Math.sin(time * 2.1) * 0.12 * f[1], 0.0, H.z + f[1] * 0.78 - Math.sin(time * 2.1) * 0.12 * f[0]]; H.lookK = env; }
@@ -566,14 +791,46 @@
   Sim.update = function (dt) {
     time += dt;
     // the 60-second set piece: a toy ball bounces in (waits a moment if she is busy feeding)
+    // (it now waits until the flower and the froth have had their moment: one big thing at a time)
+    const hands = Object.keys(pointers).length > 0, anointing = H.mode === 'anoint';
     if (!stats.toyEvent) {
-      const busy = H.mode === 'seek' && H.sub >= 2 || (H.mode === 'follow' && H.chewing) || H.curl > 0.2 || Object.keys(pointers).length > 0;
-      if ((time > stats.toyAt && !busy) || time > stats.toyAt + 11) launchToy();
+      const busy = H.mode === 'seek' && H.sub >= 2 || (H.mode === 'follow' && H.chewing) || H.curl > 0.2 || hands || anointing || scent.st === 'fall';
+      const due = Math.max(stats.toyAt, stats.anointEnd + 9);
+      if ((time > due && !busy && (stats.anoints > 0 || time > 48)) || (time > 56 && !anointing)) launchToy();
+    }
+    // the first flower drifts in a few seconds after the start; later ones when the last is long forgotten
+    if (!stats.scentEvent) {
+      const busy = H.mode === 'seek' && H.sub >= 2 || H.curl > 0.2 || hands || H.mode === 'petted';
+      if ((time > stats.scentAt && !busy) || time > stats.scentAt + 10) launchScent();
+    } else if (!scent.on) {
+      if (time > (stats.scentNext || 0) && !hands && H.curl < 0.2) launchScent();
+    } else if (scent.st === 'rest' && !scent.fresh && stats.anoints > 0 && time - stats.anointEnd > 100 && time - lastInput > 9 && time - stats.scentTouchAt > 30
+      && H.mode === 'wander' && !Foam.any && stats.toyEvent && toy.rest) {
+      scent.st = 'leave'; scent.t = 0; scent.vel = [0.3, 0.9, 0]; SND('breeze');
     }
     behave(dt);
     integrate(dt);
     gait(dt);
     physics(dt);
+    scentPhysics(dt);
+
+    // froth: stays a good while, then pops away; the moustache goes as soon as she has finished
+    if (!anointing) {
+      Foam.mouth = Math.max(0, Foam.mouth - dt * 0.9); Foam.tip = 0;
+      if (Foam.any && time - stats.anointEnd > FOAM_HOLD) Foam.fade = Math.min(1, Foam.fade + dt / FOAM_FADE);
+    }
+    Foam.update(dt);
+    if (Foam.pops.length) {
+      const pose = Sim.pose(), mats = Hog.matrices(pose);
+      for (const b of Foam.pops.splice(0, 6)) crumb(Hog.mantleWorld(pose, mats, b.f, b.ph, 0.08).p, [0.93, 0.95, 0.98], 1, 1.3);
+      Foam.pops.length = 0;
+      if (time - stats.popSnd > 0.09) { stats.popSnd = time; SND('pop'); }
+    }
+    H.bend = M.damp(H.bend, H.curl > 0.1 ? 0 : H.bendTo, 5.5, dt);
+    H.neck = M.damp(H.neck, H.neckTo, 7, dt);
+    H.hroll = M.damp(H.hroll, H.hrollTo, 6, dt);
+    H.lean = M.damp(H.lean, H.leanTo, 5, dt);
+    H.tng.ext = M.damp(H.tng.ext, H.curl > 0.1 ? 0 : H.tng.to, H.tng.to > H.tng.ext ? 15 : 20, dt);
 
     // smooth pose channels
     H.curl = M.damp(H.curl, H.curlTo, H.curlTo > H.curl ? 17 : 2.6, dt);
@@ -606,19 +863,27 @@
       hy = M.clamp(Math.atan2(-l[2], l[0]), -0.95, 0.95) * H.lookK;
       hp = M.lerp(-0.12, M.clamp(Math.atan2(l[1], Math.hypot(l[0], l[2])), -0.80, 0.70), H.lookK);
     }
+    if (H.hov && H.curl < 0.5) { hy = H.hov[0]; hp = H.hov[1]; }      // the twist drives the head directly
     const sn = H.sniffAmp > 0.5 ? Math.sin(H.sniffPh * 0.5) * 0.035 * H.sniffAmp : 0;
     H.headYaw = M.damp(H.headYaw, hy, 7, dt); H.headPitch = M.damp(H.headPitch, hp + sn + (H.chewing ? Math.sin(H.chewT * 2 * PI * 4.4) * 0.03 : 0), 9, dt);
 
     // camera: gentle follow; pushes in for the ball show and a little for meals
     const dragging = Object.keys(pointers).length > 0;
-    let z = 0;
-    if (H.mode === 'startle' || H.mode === 'ball' || H.mode === 'peek') z = stats.curled <= 1 ? 1 : 0.6;
+    let z = 0, lift = 0, foc = null;
+    if (anointing) {                    // close on the face for the licking and the froth, then the whole twisting body
+      const ff = fwd();
+      z = [0.30, 0.50, 0.84, 0.92, 0.92, 0.80, 0.62][H.sub];
+      if (H.sub >= AN.SNIFF && H.sub <= AN.FROTH) foc = [H.x + ff[0] * 0.42, 0.23, H.z + ff[1] * 0.42];
+      if (H.sub === AN.TWIST) lift = 0.12;
+    }
+    else if (H.mode === 'startle' || H.mode === 'ball' || H.mode === 'peek') z = stats.curled <= 1 ? 1 : 0.6;
     else if (H.mode === 'uncurl') z = stats.curled <= 1 ? 0.7 : 0.35;
     else if (H.chewing || H.mode === 'happy' || H.mode === 'petted') z = 0.42;
     if (dragging) z = Math.min(z, cam.zoom); else cam.zoomTo = z;
     if (!dragging) cam.zoom = M.damp(cam.zoom, cam.zoomTo, cam.zoomTo > cam.zoom ? 2.2 : 0.9, dt);
     const e = cam.zoom * cam.zoom * (3 - 2 * cam.zoom);
-    const at = M.mix3([H.x * 0.14 - 0.05, 0.2, H.z * 0.18 - 0.02], [H.x, 0.27, H.z], e);
+    const at = M.mix3([H.x * 0.14 - 0.05, 0.2, H.z * 0.18 - 0.02], foc || [H.x, 0.27, H.z], e);
+    cam.lift = M.damp(cam.lift, lift, 2.0, dt);
     const kk = 1 - Math.exp(-(dragging ? 0.6 : 3.2) * dt);
     cam.at = M.mix3(cam.at, at, kk);
     Sim.time = time;
@@ -631,9 +896,10 @@
     return {
       pos: [H.x, H.z], yaw: H.yaw + H.wiggle * 0.035,
       bodyY: M.lerp(STAND_Y - 0.028 * H.splat + bob, BALL_Y, M.smooth(0, 1, c)) + H.dy + tremble,
-      pitch: H.pitch, roll: (H.gaitIdle ? 0 : Math.sin(PI * hp) * 0.022) + H.wiggle * 0.03, ballQ: H.ballQ,
+      pitch: H.pitch, roll: (H.gaitIdle ? 0 : Math.sin(PI * hp) * 0.022) + H.wiggle * 0.03 + H.lean, ballQ: H.ballQ,
       curl: c, erect: H.erect, hood: H.hood, splat: H.splat, breath: br * (c > 0.5 ? 0.012 : 0.009),
-      headYaw: H.headYaw, headPitch: H.headPitch, headRoll: H.wiggle * 0.06,
+      headYaw: H.headYaw, headPitch: H.headPitch, headRoll: H.wiggle * 0.06 + H.hroll,
+      bend: H.bend, neck: H.neck, time, tongue: H.tng.ext > 0.03 ? H.tng : null,
       sniff: Math.sin(H.sniffPh) * (0.25 + 0.75 * H.sniffAmp), jaw: H.jaw, blink: H.blink, squint: H.squint, ear: H.ear,
       feet: H.feet, touches: H.touches.map((t) => [t.d[0], t.d[1], t.d[2], t.s]),
     };
@@ -641,7 +907,7 @@
 
   Sim.camera = function (aspect) {
     const z = cam.zoom, e = z * z * (3 - 2 * z);
-    const dist = M.lerp(4.62, 2.95, e), pitch = M.lerp(0.353, 0.17, e);
+    const dist = M.lerp(4.62, 2.95, e), pitch = M.lerp(0.353, 0.17, e) + cam.lift;
     const sway = [Math.sin(time * 0.37) * 0.012, Math.sin(time * 0.29 + 1) * 0.008];
     const eye = [cam.at[0] + sway[0], cam.at[1] + Math.sin(pitch) * dist + sway[1], cam.at[2] + Math.cos(pitch) * dist];
     // keep the same horizontal field on any screen shape
@@ -655,12 +921,21 @@
     const occ = [];
     if (toy.on) occ.push([toy.pos[0], toy.pos[1], toy.pos[2], W.BALL_R]);
     occ.push([DISH.pos[0], 0.02, DISH.pos[2], DISH.r * 0.92]);
+    if (scent.on && occ.length < 4 && scent.pos[1] < 0.6) occ.push([scent.pos[0], Math.max(0, scent.pos[1] - 0.10), scent.pos[2], 0.10]);
     for (const t of treats) if (occ.length < 4) occ.push([t.pos[0], t.pos[1], t.pos[2], 0.07 * (t.scale || 1)]);
+    let flower = null;
+    if (scent.on) {
+      const wq = scent.wob > 0 ? M.qMul(scent.q, M.qAxis([1, 0, 0.3], Math.sin(time * 34) * 0.10 * scent.wob)) : scent.q;
+      flower = { pos: scent.pos, q: wq, kind: scent.kind, scale: scent.scale };
+    }
     return {
-      time, cam: c, pose, dishItems: dishItems(), treats, ball: toy, crumbs, occluders: occ,
+      time, cam: c, pose, dishItems: dishItems(), treats, ball: toy, crumbs, occluders: occ, flower, wisps,
       focus: M.len(M.sub(c.eye, [H.x, 0.25, H.z])),
     };
   };
   Sim.idle = () => time - lastInput;
+  // nothing big going on (so a hint may be shown)
+  Sim.calm = () => H.mode !== 'anoint' && scent.st !== 'fall' && scent.st !== 'topple' && !(scent.on && scent.fresh) && time - stats.anointEnd > 5;
+  Sim.foam = Foam;
   Sim.reset();
 })();

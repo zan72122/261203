@@ -96,8 +96,14 @@ vec3 envRoom(vec3 p, vec3 R, float blur){
   // The spiny mantle is a cap on an ellipsoid; curling = the cap's rim draws down like a purse string
   // (what the real orbicularis muscle does) while the ellipsoid becomes a sphere.
   S.BODY = `
-uniform float uCurl, uHood, uSplat, uBreath;
+uniform float uCurl, uHood, uSplat, uBreath, uBend;
 uniform vec4 uDim;
+// sideways C-curve of the trunk (the self-anointing twist): every cross-section turns about the vertical axis
+vec3 bendV(vec3 v, float x){
+  float a = uBend * (1.0 - uCurl) * x;
+  float c = cos(a), s = sin(a);
+  return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
+}
 float thetaMax(float phi){
   float cp = cos(phi);
   float side = 1.80;
@@ -117,12 +123,12 @@ vec3 bodyPt(vec3 d){
   float egg = 1.0 - 0.17 * (1.0 - uCurl) * d.x;
   vec3 p = vec3(r.x * d.x, r.y * egg * d.y, r.z * egg * d.z);
   if(d.y < 0.0) p.y *= mix(0.78, 1.0, uCurl);
-  return p;
+  return bendV(p, p.x);
 }
 vec3 bodyNrm(vec3 d){
   vec3 n = d / radii();
   if(d.y < 0.0) n.y *= mix(1.28, 1.0, uCurl);
-  return normalize(n);
+  return bendV(normalize(n), radii().x * d.x);
 }
 `;
 
@@ -143,10 +149,11 @@ vec3 ribbonSide(vec3 p, vec3 T){
 attribute vec3 aQ;   // t, side, width factor
 attribute vec4 aS0;  // cap fraction, phi, length scale, band strength
 attribute vec4 aS1;  // jitterA, jitterB, band pos, tone
+attribute float aFoam; // how much froth has been licked onto this spine
 uniform mat4 uBody;
-uniform float uErect, uSpineLen, uSpineW;
+uniform float uErect, uSpineLen, uSpineW, uFoamFade;
 uniform vec4 uTouch[4];
-varying vec3 vW; varying vec3 vT; varying vec4 vA; varying vec3 vB;
+varying vec3 vW; varying vec3 vT; varying vec4 vA; varying vec4 vB;
 void main(){
   float ph = aS0.y;
   float th = aS0.x * thetaMax(ph);
@@ -162,7 +169,7 @@ void main(){
   float edge = smoothstep(1.0, 0.78, aS0.x);
   float brow = smoothstep(0.55, 1.0, aS0.x) * smoothstep(0.3, 0.95, cos(ph)) * (1.0 - uCurl);
   float len = uSpineLen * aS0.z * mix(0.62, 1.0, edge) * (1.0 - 0.28 * brow);
-  vec3 back = vec3(-1.0, -0.20, 0.0);
+  vec3 back = bendV(vec3(-1.0, -0.20, 0.0), radii().x * d.x);
   vec3 tb = back - n * dot(back, n);
   float tl = length(tb);
   tb = tl > 1e-3 ? tb / tl : vec3(0.0, 0.0, 1.0);
@@ -174,14 +181,16 @@ void main(){
   vec3 wroot = (uBody * vec4(root, 1.0)).xyz;
   vec3 wD = normalize((uBody * vec4(D, 0.0)).xyz);
   vec3 p = wroot + wD * len * aQ.x;
-  p += ribbonSide(p, wD) * aQ.y * aQ.z * uSpineW * (0.7 + 0.3 * aS0.z);
+  float fo = smoothstep(uFoamFade, uFoamFade + 0.25, aFoam) * step(0.004, aFoam);
+  float coat = fo * smoothstep(0.04, 0.40, aQ.x);
+  p += ribbonSide(p, wD) * aQ.y * (aQ.z * (1.0 + 1.5 * coat) + 0.55 * coat * step(aQ.x, 0.99)) * uSpineW * (0.7 + 0.3 * aS0.z);
   vW = p; vT = wD;
   vA = vec4(aQ.x, aQ.y, aS1.z, aS1.w);
-  vB = vec3(mix(0.20, 0.50, ep), aS0.w, ep);
+  vB = vec4(mix(0.20, 0.50, ep), aS0.w, ep, fo);
   gl_Position = uVP * vec4(p, 1.0);
 }`;
   S.SPINE_FS = S.LIGHT + `
-varying vec3 vW; varying vec3 vT; varying vec4 vA; varying vec3 vB;
+varying vec3 vW; varying vec3 vT; varying vec4 vA; varying vec4 vB;
 void main(){
 #ifdef SHADOW
   gl_FragColor = packD(gl_FragCoord.z);
@@ -200,7 +209,11 @@ void main(){
   alb = mix(alb, dark, band * vB.y);
   alb *= mix(vec3(0.72, 0.62, 0.50), vec3(1.0), smoothstep(0.0, 0.28, t));
   alb *= 0.92 + 0.16 * vA.w;
+  // froth clinging to the outer part of the spine
+  float foam = vB.w * smoothstep(0.05, 0.38, t);
+  alb = mix(alb, vec3(0.95, 0.96, 0.97), foam);
   float ao = mix(vB.x, 1.0, smoothstep(0.05, 0.80, t));
+  ao = mix(ao, max(ao, 0.92), foam);
   float sh = shadow4(vW, 0.0022, 1.7);
   float mask = sunMask(vW) * sh;
   float ndl = dot(N, uSun);
@@ -209,9 +222,9 @@ void main(){
   vec3 H = normalize(V + uSun);
   float th = dot(T, H);
   float spec = pow(max(1.0 - th * th, 0.0), 46.0);
-  col += SUNC * spec * 0.22 * mask * ao * (1.0 - band * vB.y * 0.6);
+  col += SUNC * spec * 0.22 * mask * ao * (1.0 - band * vB.y * 0.6) * (1.0 - 0.7 * foam);
   float back = pow(max(dot(-V, uSun), 0.0), 2.0);
-  col += alb * SUNC * back * 0.55 * mask * (1.0 - band * vB.y * 0.85) * smoothstep(0.15, 1.0, t);
+  col += alb * SUNC * back * 0.55 * mask * (1.0 - band * vB.y * 0.85 * (1.0 - foam)) * smoothstep(0.15, 1.0, t) * (1.0 - 0.5 * foam);
   gl_FragColor = vec4(tone(col), 1.0);
 #endif
 }`;
@@ -261,10 +274,11 @@ void main(){
   float vis = smoothstep(0.975, 1.02, capf);
   float cph = cos(aF0.y);
   float fringe = 1.0 + 1.1 * (1.0 - smoothstep(1.02, 1.28, capf)) * (1.0 - uCurl) * (1.0 - smoothstep(-0.1, 0.55, cph));
-  vis *= 1.0 - (1.0 - uCurl) * smoothstep(0.45, 0.75, d.x) * smoothstep(-0.75, -0.3, d.y);
+  // (bare where the head normally sits; furred over when she twists her head away from it)
+  vis *= 1.0 - (1.0 - uCurl) * smoothstep(0.45, 0.75, d.x) * smoothstep(-0.75, -0.3, d.y) * (1.0 - smoothstep(0.25, 1.1, abs(uBend)));
   vec3 root = bodyPt(d) * 0.95;
   vec3 n = bodyNrm(d);
-  vec3 flow = vec3(-0.75, -0.66, 0.0);
+  vec3 flow = bendV(vec3(-0.75, -0.66, 0.0), radii().x * d.x);
   flow = flow - n * dot(flow, n);
   float fl = length(flow); flow = fl > 1e-3 ? flow / fl : vec3(0.0, 0.0, 1.0);
   vec3 bt = cross(n, flow);
@@ -437,6 +451,57 @@ void main(){
 #endif
 }`;
 
+  // ---- froth: soft white blobs (instanced spheres) at the mouth, on the tongue tip and on the spines ----
+  S.FOAM_VS = `
+attribute vec3 aPos;
+attribute vec4 aB0;   // centre xyz, radius
+attribute vec4 aB1;   // surface normal it sits on, random
+uniform mat4 uVP;
+varying vec3 vW; varying vec3 vN; varying vec4 vL;
+void main(){
+  vec3 q = aPos - aB1.xyz * dot(aPos, aB1.xyz) * 0.22;   // sits a little flattened on what it clings to
+  vec3 p = aB0.xyz + q * aB0.w;
+  vW = p; vN = aPos + aB1.xyz * dot(aPos, aB1.xyz) * 0.25; vL = vec4(aPos, aB1.w);
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+  S.FOAM_FS = S.LIGHT + `
+varying vec3 vW; varying vec3 vN; varying vec4 vL;
+void main(){
+#ifdef SHADOW
+  gl_FragColor = packD(gl_FragCoord.z);
+#else
+  vec3 N0 = normalize(vN);
+  vec3 V = normalize(uCam - vW);
+  // froth = a heap of tiny bubbles: a cell pattern on each blob, every cell a little dome with its own glint
+  vec3 an = abs(vL.xyz);
+  vec2 uv = (an.z > an.x && an.z > an.y ? vL.xy : (an.x > an.y ? vL.zy : vL.xz)) * 3.4 + vL.w * vec2(13.1, 7.7);
+  vec2 ci = floor(uv), cf = fract(uv);
+  float dmin = 9.0; vec2 dvec = vec2(0.0);
+  for(int j = -1; j <= 1; j++) for(int i = -1; i <= 1; i++){
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = vec2(hash12(ci + g), hash12(ci + g + 17.3)) * 0.8 + 0.1;
+    vec2 d = g + o - cf; float dd = dot(d, d);
+    if(dd < dmin){ dmin = dd; dvec = d; }
+  }
+  float dist = sqrt(dmin);
+  vec3 tx = normalize(cross(N0, vec3(0.31, 0.83, 0.46))), ty = cross(N0, tx);
+  vec3 N = normalize(N0 - (tx * dvec.x + ty * dvec.y) * 0.75);
+  float seam = smoothstep(0.30, 0.62, dist);
+  vec3 alb = mix(vec3(0.985, 0.985, 0.98), vec3(0.80, 0.85, 0.92), seam * 0.75);
+  float sh = shadow4(vW, 0.0045, 1.8);
+  float mask = sunMask(vW) * sh;
+  float ndl = dot(N, uSun);
+  float dif = max(ndl * 0.42 + 0.58, 0.0);
+  float under = mix(0.86, 1.0, smoothstep(-0.9, 0.3, N0.y));
+  vec3 col = alb * (SUNC * dif * mask * 0.80 + ambient(N0) * 1.45) * under;
+  vec3 H = normalize(V + uSun);
+  col += SUNC * pow(max(dot(N, H), 0.0), 140.0) * 0.55 * mask;
+  float rim = pow(1.0 - max(dot(N0, V), 0.0), 2.5);
+  col += vec3(0.92, 0.95, 1.0) * rim * (0.12 + 0.30 * mask);
+  gl_FragColor = vec4(tone(col), 1.0);
+#endif
+}`;
+
   // ---- floor ----
   S.FLOOR_VS = `
 attribute vec3 aPos; uniform mat4 uVP; varying vec3 vW;
@@ -573,7 +638,10 @@ void main(){
   vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0;
   if(r > 1.0) discard;
   float m = sunMask(vW);
-  if(uSoft > 0.5){
+  if(uSoft > 1.5){
+    float a = 1.0 - smoothstep(0.15, 1.0, r);
+    gl_FragColor = vec4(vC.rgb * (0.85 + 0.30 * m), a * vC.a);
+  } else if(uSoft > 0.5){
     float a = (1.0 - smoothstep(0.2, 1.0, r)) * vC.a * (0.02 + m) * 0.45;
     gl_FragColor = vec4(vC.rgb * a, a);
   } else {

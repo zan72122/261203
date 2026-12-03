@@ -33,15 +33,27 @@
   function updateHint(dt, st, aspect) {
     const s = Sim.stats, H = Sim.H;
     if (!W.VP) return null;
+    const sc = Sim.scent;
     if (hint.t < 0) {
-      if (!s.dragged && s.fed === 0 && Sim.time > hint.next && Sim.idle() > 3.2 && H.curl < 0.1 && npointers === 0 && Sim.cam0()) {
-        hint.t = 0;
+      const free = Sim.time > hint.next && H.curl < 0.1 && npointers === 0 && Sim.cam0() && Sim.calm();
+      if (free && !s.dragged && s.fed === 0 && Sim.idle() > 3.2) {
+        hint.t = 0; hint.kind = 0;
         hint.from = W.project([W.DISH.pos[0], 0.12, W.DISH.pos[2]]);
         const f = [Math.cos(H.yaw), -Math.sin(H.yaw)];
         hint.to = W.project([M.clamp(H.x + f[0] * 1.0, -1.0, 1.3), 0.05, M.clamp(H.z + f[1] * 1.0, -0.9, 0.9)]);
+      } else if (free && sc.on && sc.st === 'rest' && !s.scentTouched && s.anoints > 0 && Sim.time - s.anointEnd > 24 && Sim.idle() > 6 && H.mode === 'wander') {
+        hint.t = 0; hint.kind = 1;        // "touch the flower": the smell is new again
+        hint.from = hint.to = W.project([sc.pos[0], sc.pos[1] + 0.04, sc.pos[2]]);
       } else return null;
     }
     hint.t += dt; const t = hint.t;
+    if (hint.kind === 1) {
+      if (npointers > 0 || s.scentTouched || !sc.on || sc.st !== 'rest') { hint.t = -1; hint.next = Sim.time + 9; return null; }
+      const a = M.smooth(0, 0.3, t) * M.smooth(2.5, 2.1, t), tap = Math.max(0, Math.sin((t - 0.5) * Math.PI * 2 / 0.8)) * (t > 0.5 && t < 2.1 ? 1 : 0);
+      const w = hint.w * (1 - 0.10 * tap);
+      if (t > 2.6) { hint.t = -1; hint.next = Sim.time + 9; }
+      return { alpha: a * 0.92, x: hint.from[0] + w * 0.18, y: hint.from[1] - w * aspect * 0.82 + (1 - tap) * 0.035, w };
+    }
     if (npointers > 0 || s.dragged) { hint.t = -1; hint.next = Sim.time + 7; return null; }
     const k = M.smooth(0.7, 2.2, t), p = [M.lerp(hint.from[0], hint.to[0], k), M.lerp(hint.from[1], hint.to[1], k) + Math.sin(k * Math.PI) * 0.10];
     const a = M.smooth(0, 0.35, t) * M.smooth(3.1, 2.6, t);

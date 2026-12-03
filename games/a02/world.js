@@ -9,6 +9,7 @@
   W.SUN = SUN;
   W.DISH = { pos: [-0.90, 0, 1.02], r: 0.34 };
   W.BALL_R = 0.135;
+  W.FLOWER_S = 1.0;
   let P = {}, B = {}, T = {}, F = {};
   let shadowM, lightVP;
 
@@ -105,6 +106,48 @@
       });
       B.berry = Mesh.build(m.verts, m.idx);
     }
+    // ---- the flower: bloom at the origin facing +y, stem hanging down -y (three colours = three new smells) ----
+    {
+      const KINDS = [
+        { pet: [0.99, 0.62, 0.78], deep: [0.92, 0.28, 0.54], ctr: [0.99, 0.80, 0.22] },
+        { pet: [1.00, 0.87, 0.30], deep: [0.98, 0.58, 0.10], ctr: [0.72, 0.38, 0.12] },
+        { pet: [0.76, 0.63, 0.99], deep: [0.48, 0.32, 0.86], ctr: [0.99, 0.84, 0.30] }];
+      B.flower = KINDS.map((K, ki) => {
+        const rnd = M.rng(900 + ki), parts = [], NP = 11, R0 = 0.026, L = 0.108;
+        for (let k = 0; k < NP; k++) {
+          const az = (k + (rnd() - 0.5) * 0.25) / NP * PI * 2, el = 0.26 + rnd() * 0.16, len = L * (0.92 + rnd() * 0.16), wd = 0.027 + rnd() * 0.004;
+          const ca = Math.cos(az), sa = Math.sin(az);
+          parts.push(Mesh.grid(4, 7, (u, v) => {
+            const sx = (u - 0.5) * 2;
+            const w = wd * Math.pow(Math.sin(PI * (0.08 + 0.92 * Math.pow(v, 0.72))), 0.7);      // slim at the base, round at the tip
+            const r = R0 * 0.6 + len * v * Math.cos(el);
+            const y = len * v * Math.sin(el) - 0.050 * v * v + 0.010 * sx * sx * (1 - 0.5 * v);  // lifts, then droops; a little cupped
+            const lz = sx * w, col = M.mix3(K.deep, K.pet, M.smooth(0.0, 0.55, v)), vein = 1 - 0.07 * Math.abs(Math.sin(sx * 5.5));
+            return { p: [r * ca - lz * sa, y + 0.004, r * sa + lz * ca], c: [col[0] * vein, col[1] * vein, col[2] * vein, 0.30 * (1 - M.smooth(0.0, 0.5, v))] };
+          }));
+        }
+        parts.push(Mesh.grid(14, 6, (u, v) => {          // centre: a low dome of tiny florets
+          const th = v * PI * 0.5, ph = u * PI * 2, s = Math.sin(th), r = R0 * 1.25, bump = 1 + 0.06 * Math.sin(ph * 9) * Math.sin(th * 7);
+          const d = [s * Math.cos(ph), Math.cos(th), s * Math.sin(ph)];
+          return { p: [d[0] * r * bump, 0.004 + d[1] * 0.020 * bump, d[2] * r * bump], n: d, c: M.mix3(K.ctr, [K.ctr[0] * 0.62, K.ctr[1] * 0.50, K.ctr[2] * 0.35], M.smooth(0.3, 1.0, s) * 0.8).concat([0.15 * s]) };
+        }, { wrapU: true }));
+        const stemP = (t) => [0.030 * Math.sin(t * 2.2), -0.205 * t, 0];
+        parts.push(Mesh.grid(6, 8, (u, v) => {
+          const c0 = stemP(v), a = u * PI * 2, r = 0.0075 * (1 - 0.25 * v);
+          return { p: [c0[0] + Math.cos(a) * r, c0[1], c0[2] + Math.sin(a) * r], n: [Math.cos(a), 0, Math.sin(a)], c: [0.36, 0.56, 0.22, 0.1] };
+        }, { wrapU: true }));
+        parts.push(Mesh.grid(10, 3, (u, v) => {          // calyx
+          const a = u * PI * 2, r = M.lerp(0.008, R0 * 1.05, v);
+          return { p: [Math.cos(a) * r, -0.024 * (1 - v) + 0.002, Math.sin(a) * r], c: [0.33, 0.52, 0.20, 0.2] };
+        }, { wrapU: true }));
+        const lb = stemP(0.55);
+        parts.push(Mesh.grid(4, 7, (u, v) => {           // one leaf
+          const sx = (u - 0.5) * 2, w = 0.025 * Math.sin(PI * Math.pow(v, 0.8)), len = 0.10 * v;
+          return { p: [lb[0] + len * 0.86, lb[1] - len * 0.42 - 0.02 * v * v, lb[2] + sx * w], c: [0.40 - 0.06 * Math.abs(sx), 0.63 - 0.10 * Math.abs(sx), 0.24, 0.1] };
+        }));
+        const m = Mesh.merge(parts); return Mesh.build(m.verts, m.idx);
+      });
+    }
     // dust motes
     W.motes = [];
     for (let i = 0; i < 70; i++) W.motes.push({ p: [M.rand(-2.6, 2.6), M.rand(0.05, 1.5), M.rand(-2.2, 1.6)], v: [M.rand(-0.02, 0.02), M.rand(-0.012, 0.012), M.rand(-0.02, 0.02)], s: M.rand(0.006, 0.016), ph: M.rand(0, 6.28) });
@@ -128,6 +171,11 @@
     for (const t of st.dishItems) W.drawTreat(t);
     for (const t of st.treats) W.drawTreat(t);
     if (st.ball && st.ball.on) Hog.drawMesh(Hog.B_sphere(), mat4TRS(st.ball.pos, st.ball.q, [W.BALL_R, W.BALL_R, W.BALL_R]), [1, 1, 1, 1], [0.55, 0.1, 0.1, 3]);
+    if (st.flower) {
+      const f = st.flower, k = (f.scale || 1) * W.FLOWER_S;
+      Hog.drawMesh(B.flower[f.kind % B.flower.length], mat4TRS(f.pos, f.q, [k, k, k]), [1, 1, 1, 1], [0.10, 0.55, 0.50, 0], { uTwo: 1 });
+      G.set('uTwo', 0);
+    }
   }
 
   W.render = function (st) {
@@ -195,6 +243,15 @@
     G.attribs([{ buf: B.pts, name: 'aP', size: 4, offset: 0 }, { buf: B.pts, name: 'aC', size: 4, offset: dp.length * 4 }]);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     G.set('uSoft', 1); gl.drawArrays(gl.POINTS, 0, dp.length / 4);
+    // scent wisps: soft specks in the flower's own colour
+    if (st.wisps && st.wisps.length) {
+      const wp = [], wc = [];
+      for (const w of st.wisps) { const a = Math.sin(PI * Math.min(1, w.life / w.max)); wp.push(w.p[0], w.p[1], w.p[2], w.s * (0.6 + 0.6 * w.life / w.max)); wc.push(w.c[0], w.c[1], w.c[2], 0.78 * a); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, B.pts); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(wp.concat(wc)), gl.DYNAMIC_DRAW);
+      G.attribs([{ buf: B.pts, name: 'aP', size: 4, offset: 0 }, { buf: B.pts, name: 'aC', size: 4, offset: wp.length * 4 }]);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      G.set('uSoft', 2); gl.drawArrays(gl.POINTS, 0, wp.length / 4);
+    }
     gl.depthMask(true);
 
     // ---- hint sprite ----
