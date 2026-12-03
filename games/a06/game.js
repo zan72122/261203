@@ -358,7 +358,10 @@
       }
       // stay on stage
       p.pos[2] = U.clamp(p.pos[2], -0.76, 0.1);
-      var xm = W.xMax(p.pos[2]) + 0.03; p.pos[0] = U.clamp(p.pos[0], -xm, xm);
+      var xm = W.xMax(p.pos[2]) + 0.03;
+      // (one that has just come out of the far end of the hay strolls back onto the mat, it does not jump there)
+      if (p.softT > 0 && p.pos[0] > xm) p.pos[0] = Math.max(xm, p.pos[0] - 0.3 * (W.dt || 0.016));
+      else p.pos[0] = U.clamp(p.pos[0], -xm, xm);
     }
   };
 
@@ -396,9 +399,9 @@
   };
   // a finger on the pile: somebody goes in; if somebody is in there already, that is where the face comes out
   W.hayTap = function (x) {
-    var hp = W.hayPig();
+    var hp = W.hayPig(), Hy = A.Hay;
     if (hp) hp.hayPoke(W, x);
-    else if (!W.giant) W.sendToHay(x);
+    else if (!W.giant) { if (x > Hy.XIN) W.sendToHay(Math.max(Hy.X0, x - 0.2), x); else W.sendToHay(x); }     // touched the far end: in at the near side, out where the finger was
   };
   W.strutMate = function (pig) {
     var best = null, bd = 0.62, i, o, d;
@@ -440,10 +443,10 @@
       }
       W.chorus(2, 0.3);
     } else if (W.hayStage === 1 && Hy.ready()) W.hayStage = 2;
-    else if (W.hayStage === 2) { if (W.sendToHay(0.215, 0.445, true, W.t > W.hayAt + 26)) W.hayStage = 3; }
+    else if (W.hayStage === 2) { if (W.sendToHay(0.215, 0.425, true, W.t > W.hayAt + 26)) W.hayStage = 3; }
     else if (W.hayStage === 3 && !hp) {
       W.hayStage = 4; W.hayEndT = W.t; W.strutAt = W.t + 2.4;
-      if (!A.qs || A.qs.giant === undefined) W.nextGiant = W.t + 12;
+      if (!A.qs || A.qs.giant === undefined) W.nextGiant = W.t + 16;
     }
     var hayBusy = !!hp || (W.hayAt >= 0 && W.hayStage > 0 && W.hayStage < 4);
     var sp = null; for (i = 0; i < W.pigs.length; i++) if (W.pigs[i].state === 'strut') sp = W.pigs[i];
@@ -452,7 +455,7 @@
     W.hayShow = hp ? (hp.hayPhase === 6 ? null : hp.hayLook) : (W.hayStage === 1 || W.hayStage === 2 ? Hy.top : null);   // what the audience looks at
     if (hp) W.hayEndT = Math.max(W.hayEndT, W.t);
     // every so often somebody goes for another burrow by itself
-    if (W.hayStage === 4 && !W.quiet && !W.giant && !sp && W.t - W.hayEndT > 38 && W.t - W.lastTouch > 3 && !W.anyFood() && W.t < W.nextGiant - 14) W.sendToHay(Hy.X0 + Math.random() * (Hy.X1 - Hy.X0));
+    if (W.hayStage === 4 && !W.quiet && !W.giant && !sp && W.t - W.hayEndT > 38 && W.t - W.lastTouch > 3 && !W.anyFood() && W.t < W.nextGiant - 14) W.sendToHay(Hy.X0 + Math.random() * (Hy.XIN - Hy.X0));
     // ...then a rumble strut
     if (W.strutAt > 0 && W.t > W.strutAt && !W.giant && !hp) { if (W.startStrut() || W.t > W.strutAt + 20) W.strutAt = -1; }
     // show off the log tunnel (after the first feast)
@@ -524,7 +527,7 @@
 
   W.update = function (dt) {
     var i;
-    W.t += dt;
+    W.t += dt; W.dt = dt;
     W.direct(dt);
     for (i = 0; i < W.pigs.length; i++) W.pigs[i].think(dt, W);
     for (i = 0; i < W.pigs.length; i++) W.pigs[i].animate(dt, W);

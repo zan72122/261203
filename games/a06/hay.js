@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var A = window.A06, M = A.M, U = A.U, G = A.G, S = A.Shaders, R = A.Render, PM = A.PigModel;
-  var H = (A.Hay = { cx: 0.335, cz: -0.705, a: 0.245, b: 0.165, hmax: 0.15, n: 2.6, X0: 0.205, X1: 0.455, grow: 0, scale: 0, pouring: false, parts: [], user: null });
+  var H = (A.Hay = { cx: 0.335, cz: -0.705, a: 0.245, b: 0.165, hmax: 0.15, n: 2.6, X0: 0.205, X1: 0.43, XIN: 0.31, grow: 0, scale: 0, pouring: false, parts: [], user: null });
   var gl, P = {}, mesh, strands, pb, PF, PC, MAXP = 160, ST = 64;
   var bump = new Float32Array(12), bumpP = new Float32Array(12), ZERO12 = new Float32Array(12);
   var b0 = { x: H.cx, z: H.cz, fx: 0, fz: 1, k: 1, hump: 0, cover: 0, shake: 0 }, trail = [[H.cx, H.cz], [H.cx, H.cz]];

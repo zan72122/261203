@@ -22,7 +22,7 @@
     this.prev = [o.x, 0, o.z]; this.lookCam = 0;
     // hay pile + rumble strut
     this.hidden = false; this.hayPhase = 0; this.hayT = 0; this.hayHat = 0; this.hatN = 0; this.hayLook = [o.x, 0.13, o.z];
-    this.wig = 0; this.dive = 0; this.strutAmt = 0; this.strutPh = 0; this.rumpBase = 0; this.twistBase = 0; this.pitchX = 0; this.rollX = 0;
+    this.softT = 0; this.wig = 0; this.dive = 0; this.strutAmt = 0; this.strutPh = 0; this.rumpBase = 0; this.twistBase = 0; this.pitchX = 0; this.rollX = 0;
     this.updateModel();
   }
   A.Pig = Pig;
@@ -39,7 +39,7 @@
 
   P.setState = function (s, sub) {
     if (this.food && s !== 'seek' && s !== 'eat') { if (this.food.eaters[this.end] === this) this.food.eaters[this.end] = null; this.food = null; }
-    if (this.state === 'hay' && s !== 'hay') { this.hidden = false; this.hayPhase = 0; if (A.Hay && A.Hay.user === this) A.Hay.user = null; }
+    if (this.state === 'hay' && s !== 'hay') { this.hidden = false; this.hayPhase = 0; this.softT = 1.6; if (A.Hay && A.Hay.user === this) A.Hay.user = null; }
     this.state = s; this.sub = sub || ''; this.stateT = 0; this.chewing = 0;
     if (s !== 'seek' && s !== 'eat' && s !== 'leaf') { this.rearTarget = 0; }
     this.wait = 0;
@@ -113,7 +113,7 @@
   // ---- brain ----
   P.think = function (dt, W) {
     var T = A.Scene.tunnel, PL = A.Scene.plate, s, d, f;
-    this.stateT += dt; this.subT -= dt;
+    this.stateT += dt; this.subT -= dt; this.softT = Math.max(0, this.softT - dt);
     this.look = null; this.reaching = 0;
     this.wiggle = 0; this.diving = 0; this.strut = 0; this.hayHumpT = 0; this.hayCoverT = 0; this.hayShakeT = 0;
     var st = this.state;
@@ -288,7 +288,7 @@
   P.goHay = function (W, o) {
     var Hy = A.Hay;
     this.setState('hay'); this.hayPhase = 0; this.hayT = 0; this.wait = o.delay || 0; this.nap = 0;
-    this.hayIn = U.clamp(o.x !== undefined ? o.x : this.pos[0], Hy.X0, Hy.X1);
+    this.hayIn = U.clamp(o.x !== undefined ? o.x : this.pos[0], Hy.X0, Hy.XIN);      // (the right-hand end of the pile is past the edge of the mat: nobody can walk up to it, they only come OUT there)
     this.hayOut = o.out !== undefined ? U.clamp(o.out, Hy.X0, Hy.X1) : Hy.otherX(this.hayIn);
     this.hayHero = !!o.hero; this.hayPeeks = 0; this.hayPath = null; this.hayPause = 0; this.emitT = 0;
     Hy.user = this;
@@ -394,7 +394,8 @@
     } else if (ph === 6) {
       // all the way out
       ez = Hy.frontZ(this.pos[0]); dep = ez - this.pos[2];
-      this.hayCoverT = 1; this.turnTo(FACE_OUT, dt);
+      // (heading back toward the middle of the mat if it came out at the far end)
+      this.hayCoverT = 1; this.turnTo(FACE_OUT - U.clamp((this.pos[0] - 0.3) * 6, 0, 0.7) * U.smooth(0.02, 0.1, -dep / k + 0.02), dt);
       this.speed = U.damp(this.speed, 0.27, 8, dt);
       this.emitT -= dt;
       if (this.emitT <= 0 && dep > -0.08 * k) { this.emitT = 0.1; Hy.puff(this.pos[0], 0.05, ez, 1, 0.4, 0, 0.8); }
@@ -431,7 +432,7 @@
   };
   P.thinkStrut = function (dt, W) {
     var o = this.mate, ok = o && !o.hidden && !o.air && o.state !== 'tunnel' && o.state !== 'hay';
-    if (!ok || this.stateT > this.strutDur) {
+    if (!ok || this.stateT > this.strutDur || W.giant) {
       this.setState('idle', 'sit'); this.subT = 1.2; this.lookPt = o ? o.pos : null;
       if (ok && o.state === 'idle') { o.reply = 0.25; o.replyKind = 'putt'; o.sub = 'walk'; o.target = W.randomPoint(o, 0.35); o.subT = 3; }
       return;
