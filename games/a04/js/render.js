@@ -18,6 +18,8 @@
   let texBody, texHgt, texParts, texMural, texFish, texNoise, texTrail;
   let shadowFbo;
   let terrain, wall, fishMesh, bucketMesh, handleMesh, quadBuf, partBuf, partData;
+  let pebVB, pebIB;
+  const gravArr = new Float32Array(4), nestArr = new Float32Array(8);
   let penguinIdx;
   const proj = M.create(), view = M.create(), vp = M.create(), ivp = M.create();
   const lightV = M.create(), lightP = M.create(), lightVP = M.create(), tmpM = M.create(), ident = M.create();
@@ -63,6 +65,8 @@
     bucketMesh = mesh(T.buildBucket(), 8);
     handleMesh = mesh(T.buildHandle(), 8);
     penguinIdx = GL.buffer(gl.ELEMENT_ARRAY_BUFFER, PS.INDICES);
+    pebVB = GL.buffer(gl.ARRAY_BUFFER, A.Nest.data, gl.DYNAMIC_DRAW);
+    pebIB = GL.buffer(gl.ELEMENT_ARRAY_BUFFER, A.Nest.indices);
     quadBuf = GL.buffer(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
     partData = new Float32Array(MAX_PART * 6);
     partBuf = GL.buffer(gl.ARRAY_BUFFER, partData, gl.DYNAMIC_DRAW);
@@ -164,6 +168,15 @@
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, pg.buf.data);
     }
 
+    // 小石: 動いた分だけ転送
+    const NS = A.Nest, nPeb = NS.pebbles.length;
+    if (NS.d1 > NS.d0) {
+      const fpp = NS.VPP * NS.STR;
+      gl.bindBuffer(gl.ARRAY_BUFFER, pebVB);
+      gl.bufferSubData(gl.ARRAY_BUFFER, NS.d0 * fpp * 4, NS.data.subarray(NS.d0 * fpp, NS.d1 * fpp));
+      NS.d0 = 1e9; NS.d1 = 0;
+    }
+
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
@@ -192,6 +205,13 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ms.ib);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
       gl.drawElements(gl.TRIANGLES, ms.n, gl.UNSIGNED_SHORT, 0);
+    }
+    if (nPeb > 0) {
+      gl.uniformMatrix4fv(progShadow.u.u_mvp, false, lightVP);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pebVB);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pebIB);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.drawElements(gl.TRIANGLES, nPeb * NS.IPP, gl.UNSIGNED_SHORT, 0);
     }
 
     // ---------- 本描画
@@ -223,6 +243,14 @@
       blobArr[i * 4] = b[0]; blobArr[i * 4 + 1] = b[1]; blobArr[i * 4 + 2] = b[2]; blobArr[i * 4 + 3] = b[3];
     }
     gl.uniform4fv(progTerrain.u.u_blob, blobArr);
+    if (NS.patch) { gravArr[0] = NS.patch.x; gravArr[1] = NS.patch.z; gravArr[2] = NS.patch.rx + 0.12; gravArr[3] = NS.patch.rz + 0.1; }
+    gl.uniform4fv(progTerrain.u.u_grav, gravArr);
+    nestArr.fill(0);
+    for (let i = 0; i < Math.min(2, NS.nests.length); i++) {
+      const n = NS.nests[i];
+      nestArr[i * 4] = n.x; nestArr[i * 4 + 1] = n.z; nestArr[i * 4 + 2] = n.R + 0.06; nestArr[i * 4 + 3] = Math.min(1, n.count / n.cap + 0.2);
+    }
+    gl.uniform4fv(progTerrain.u.u_nestG, nestArr);
     gl.bindBuffer(gl.ARRAY_BUFFER, terrain.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, terrain.ib);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
@@ -244,6 +272,16 @@
       gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
       gl.drawElements(gl.TRIANGLES, ms.n, gl.UNSIGNED_SHORT, 0);
     }
+    if (nPeb > 0) {
+      gl.uniformMatrix4fv(progProp.u.u_model, false, ident);
+      gl.uniform1i(progProp.u.u_kind, 3);
+      gl.uniform1f(progProp.u.u_wiggle, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pebVB); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pebIB);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+      gl.drawElements(gl.TRIANGLES, nPeb * NS.IPP, gl.UNSIGNED_SHORT, 0);
+    }
 
     // ペンギン
     common(progPenguin, time);
@@ -261,6 +299,7 @@
       gl.vertexAttribPointer(3, 3, gl.FLOAT, false, st, 32);
       gl.uniform1f(pu.u_wet, pg.wet);
       gl.uniform1f(pu.u_puff, pg.puff);
+      gl.uniform2f(pu.u_molt, pg.shed || 0, pg.molt || 0);
       gl.uniform1f(pu.u_blink, pg.blink);
       gl.uniform1f(pu.u_groundY, pg.groundY);
       for (const g of PS.GROUPS) {
