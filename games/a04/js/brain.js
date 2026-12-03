@@ -92,6 +92,7 @@
   PP.inWater = function () { return this.mode === 'swim'; };
 
   PP.setMode = function (m, dur) {
+    if (this.carry && m !== 'land' && A.Nest) A.Nest.drop(this.carry, this.x, this.z);
     const b = this.blend;
     b.t = 0; b.dur = dur || 0.3; b.pending = true;
     Q.copy(b.q, this.P.qRoot);
@@ -102,10 +103,16 @@
     else if (m === 'swim') this.poseSwim();
   };
 
+  // 足もとの高さ。自分の巣の上にいるときは、積んだ石の分だけ高い
+  PP.gh = function (x, z) {
+    const h = T.h(x, z);
+    // すわっている時は、石の輪に少し体をうずめる
+    return this.inNest ? h + A.Nest.bump(this.inNest, x, z) - (this.mode === 'prone' ? 0.03 : 0) : h;
+  };
   PP.footHome = function (m, o) {
     const sg = m === 0 ? 1 : -1, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), w = 0.058 * this.size;
     o[0] = this.x + cy * sg * w + sy * 0.014; o[2] = this.z - sy * sg * w + cy * 0.014;
-    o[1] = T.h(o[0], o[2]);
+    o[1] = this.gh(o[0], o[2]);
     return o;
   };
   PP.placeFeet = function () {
@@ -119,20 +126,23 @@
     this.plan = steps; this.lock = !!lock;
   };
   PP.busy = function () {
-    if (this.lock) return true;
+    if (this.lock || this.carry) return true;
     const s = this.plan[0];
     if (!s) return false;
-    if (s.fish) return true;
+    if (s.fish || s.busy) return true;
     return s.type === 'leap' || s.type === 'stand' || s.type === 'roll' || this.mode === 'air' || (s.type === 'act' && (s.name === 'land' || s.name === 'pet'));
   };
   PP.landTarget = function () { // 陸の適当な行き先
     const p = [this.x + rr(-0.9, 0.9), this.z + rr(-0.7, 0.7)];
     if (this.mode !== 'land') { p[0] = rr(-1.4, 0.3); p[1] = rr(-2.6, -1.7); }
     p[0] = clamp(p[0], -2.5, 0.5); p[1] = clamp(p[1], -3.3, -1.5);
-    return T.clampLand(p);
+    T.clampLand(p);
+    return A.Nest ? A.Nest.pushOut(p, 0.14) : p;
   };
   PP.idlePlan = function (W) {
     this.lock = false;
+    if (A.Molt && A.Molt.idle(this, W)) return;   // 換羽（molt.js）
+    if (A.Eco && A.Eco.idle(this, W)) return;     // 巣作り（eco.js）
     if (this.mode === 'swim') {
       if (W.countWater() > 1 && rnd() < 0.55 || rnd() < 0.25) {
         const p = this.landTarget();
@@ -184,7 +194,7 @@
     this.fishT -= dt;
     if (this.fishT <= 0) {
       this.fishT = 0.25;
-      if (!this.busy()) { const f = W.claimFish(this); if (f) this.planForFish(f); }
+      if (!this.busy() && !(this.workT > 0)) { const f = W.claimFish(this); if (f) this.planForFish(f); }   // workT: 食べたあと、石をひとつ運ぶまで（eco.js）
     }
     if (!this.plan.length) this.idlePlan(W);
     const s = this.plan[0];
@@ -249,6 +259,11 @@
       const bx = nx - W.bucket.x, bz = nz - W.bucket.z, bd = Math.hypot(bx, bz);
       if (bd < 0.3 && bd > 1e-4) { nx += (bx / bd) * (0.3 - bd); nz += (bz / bd) * (0.3 - bd); }
     }
+    if (A.Nest) { // 石の巣は回りこむ（自分が上にいる巣は別）
+      tg2[0] = nx; tg2[1] = nz;
+      A.Nest.walkAvoid(tg2, Math.sin(this.yaw), Math.cos(this.yaw), this.inNest, this);
+      nx = tg2[0]; nz = tg2[1];
+    }
     if (allowWater || T.h(nx, nz) > -0.3) { this.x = nx; this.z = nz; }
     this.gaitOn = this.speed > 0.03 || Math.abs(dy) > 0.12;
     this.stepHz = 1.9 + this.speed * 2.6;
@@ -281,6 +296,20 @@
     }
     this.strokePh += dt * TAU * 2.6;
     v[0] += ax * dt; v[2] += az * dt;
+    if (A.Nest) { // 石の巣へ突っこまない: 内向きの速さを横へ逃がして回りこむ
+      for (const n of A.Nest.nests) {
+        const qx = this.x - n.x, qz = this.z - n.z, qd = Math.hypot(qx, qz), R = n.avoidR + 0.04;
+        if (qd > R + 0.2 || qd < 1e-4) continue;
+        const ux = qx / qd, uz = qz / qd, inward = -(v[0] * ux + v[2] * uz);
+        if (inward > 0) {
+          const k = clamp(1 - (qd - R) / 0.2, 0, 1), s0 = Math.hypot(v[0], v[2]);
+          v[0] += ux * inward * k; v[2] += uz * inward * k;
+          const s1 = Math.hypot(v[0], v[2]);
+          if (s1 < 0.05) { v[0] = -uz * s0; v[2] = ux * s0; } else { v[0] *= s0 / s1; v[2] *= s0 / s1; }
+        }
+        if (qd < R) { this.x = n.x + ux * R; this.z = n.z + uz * R; }
+      }
+    }
     sp = Math.hypot(v[0], v[2]);
     if (sp > 0.05) {
       // 進行方向を目標へ寄せる（カービング）
@@ -456,7 +485,7 @@
 
   // ---------- ステップ: しぐさ
   PP.in_act = function (s, W) {
-    if (s.name === 'preen') { s.v = ['chest', 'chest', 'flipL', 'flipR', 'back', 'belly'][(rnd() * 6) | 0]; s.jt = 0; s.jp = [0, 0, 0]; }
+    if (s.name === 'preen') { s.v = s.v || ['chest', 'chest', 'flipL', 'flipR', 'back', 'belly'][(rnd() * 6) | 0]; s.jt = 0; s.jp = [0, 0, 0]; }
     if (s.name === 'happy' || s.name === 'react') { if (Au()) Au().chirp(this.size); }
     if (s.name === 'react') s.sgn = rnd() < 0.5 ? -1 : 1;
     if (s.name === 'call' || s.name === 'celebrate') s.sung = false;
@@ -816,7 +845,10 @@
   };
   // 水中から勢いをつけて飛び出し、岸に着地する
   PP.in_leap = function (s) {
-    const lx = clamp(s.x, -1.0, 0.35), lz = T.shoreZ(lx) - (s.back || 0.62);
+    let lx = clamp(s.x, -1.0, 0.35), lz = T.shoreZ(lx) - (s.back || 0.62);
+    if (A.Nest) { // 石の巣の上には着地しない
+      for (const n of A.Nest.nests) if (Math.hypot(lx - n.x, lz - n.z) < 0.47) { lx = n.x - 0.5; lz = T.shoreZ(lx) - (s.back || 0.62); }
+    }
     let ex = lx + clamp((this.c3[0] - lx) * 0.3, -0.4, 0.4), ez = T.shoreZ(lx) + 0.45;
     while (T.h(ex, ez) > -0.36 && ez < -0.3) ez += 0.05;
     const gy = T.h(lx, lz), endY = gy + 0.254 * this.size;
@@ -933,7 +965,7 @@
     const sway = Math.sin(Math.PI * this.gait) * this.walkAmt;
     let gy = -9;
     if (this.mode === 'land') {
-      gy = T.h(this.x, this.z);
+      gy = this.gh(this.x, this.z);
       const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
       const lat = -sway * 0.017 * sc;
       root[0] = this.x + cy * lat; root[2] = this.z - sy * lat;
@@ -944,9 +976,10 @@
       Q.ypr(tq, this.yaw + a.yaw - 0.09 * Math.cos(Math.PI * this.gait) * this.walkAmt, ch.pitch + a.pitch, ch.roll + a.roll + sway * 0.165);
       Q.slerp(this.q, this.q, tq, 1 - Math.exp(-22 * dt));
     } else if (this.mode === 'prone') {
-      gy = T.h(this.x, this.z);
+      gy = this.gh(this.x, this.z);
       T.normal(this.x, this.z, tn);
       T.grad(this.x, this.z, tg2);
+      if (this.inNest) { tn[0] = 0; tn[1] = 1; tn[2] = 0; tg2[0] = 0; tg2[1] = 0; }   // 石の巣の上では、体を水平にしてすわる
       const hx = Math.sin(this.heading), hz = Math.cos(this.heading);
       let ty = tg2[0] * hx + tg2[1] * hz;
       const tl = Math.hypot(hx, ty, hz);
@@ -1006,8 +1039,10 @@
     this.pant = Math.max(0, this.pant - dt * 0.12);
     P.breath = Math.sin(this.breathT) * (1 + this.pant) + a.breath;
     P.puff = ch.puff; P.squash = ch.squash;
+    P.molt = this.moltAmt || 0; P.shed = this.moltShed || 0;
     P.neckExt = ch.neckExt + a.neckExt;
     P.beakOpen = Math.max(0, ch.beak + a.beak);
+    if (this.carry) P.beakOpen = Math.max(P.beakOpen, 0.5);          // 石をくわえている
     P.tailAng = ch.tailAng;
     P.tailWag = a.tailWag + (this.mode === 'land' ? 0.3 * Math.sin(Math.PI * this.gait + 0.7) * this.walkAmt : 0) + 0.06 * Math.sin(this.time * 1.3);
     for (let m = 0; m < 2; m++) {
@@ -1118,7 +1153,7 @@
       if (land) {
         this.footHome(m, fh);
         const lead = this.speed * 0.24;
-        fh[0] += Math.sin(this.yaw) * lead; fh[2] += Math.cos(this.yaw) * lead; fh[1] = T.h(fh[0], fh[2]);
+        fh[0] += Math.sin(this.yaw) * lead; fh[2] += Math.cos(this.yaw) * lead; fh[1] = this.gh(fh[0], fh[2]);
         if (f.swing < 0 && !this.gaitOn) {
           const o = this.feet[1 - m];
           const far = Math.hypot(f.pos[0] - fh[0], f.pos[2] - fh[2]) > 0.03 || Math.abs(angDiff(f.yaw, this.yaw)) > 0.4;
@@ -1129,15 +1164,15 @@
           const u = clamp(f.swing, 0, 1), e = ease(u);
           f.pos[0] = lerp(f.from[0], fh[0], e); f.pos[2] = lerp(f.from[2], fh[2], e);
           f.lift = Math.sin(Math.PI * u) * 0.03 * sc;
-          f.pos[1] = T.h(f.pos[0], f.pos[2]) + f.lift;
+          f.pos[1] = this.gh(f.pos[0], f.pos[2]) + f.lift;
           f.yaw += angDiff(f.yaw, this.yaw - sg * 0.1) * Math.min(1, dt * 14);
           if (f.swing >= 1) {
-            f.swing = -1; f.lift = 0; f.pos[1] = T.h(f.pos[0], f.pos[2]);
+            f.swing = -1; f.lift = 0; f.pos[1] = this.gh(f.pos[0], f.pos[2]);
             if (f.pos[1] > 0.004) Trail.foot(f.pos[0], f.pos[2], f.yaw, sc);
             else FX.ripple(f.pos[0], f.pos[2], 1.2, 0.04);
             if (Au() && this.walkAmt > 0.3) Au().step(f.pos[1] > 0.004 ? 1 : 0, f.pos[2]);
           }
-        } else f.pos[1] = T.h(f.pos[0], f.pos[2]);
+        } else f.pos[1] = this.gh(f.pos[0], f.pos[2]);
       }
       // 雪面に置いた足
       T.normal(f.pos[0], f.pos[2], tn);
