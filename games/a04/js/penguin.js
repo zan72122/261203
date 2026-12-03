@@ -172,6 +172,7 @@
       qHead: [0, 0, 0, 1],
       neckExt: 1.0,
       breath: 0, puff: 0, squash: 0,
+      molt: 0, shed: 0,        // 換羽: ふくらみ 0..1 / 古い羽が抜けた割合 0..1（shaders.js の moltOrd と同じ模様）
       bulgeL: -10, bulgeAmp: 0,
       jigS: 0, jigT: 0,
       beakOpen: 0,
@@ -229,10 +230,20 @@
       const ccy = cy + (vS[1] * P.jigS + vT[1] * P.jigT) * jw;
       const ccz = cz + (vS[2] * P.jigS + vT[2] * P.jigT) * jw;
       const v = L / LTOT;
+      const mA = P.molt > 0.001 ? P.molt * (1 - A.smooth(0.86, 0.95, v)) * A.smooth(0.0, 0.07, v) : 0;
+      const mTh = P.shed * 1.1 - 0.05;
       let o = (body.v0 + i * NU) * STRIDE;
       for (let j = 0; j < NU; j++, o += STRIDE) {
         const cs = CS[j], sn = SN[j];
-        const f = (cs > 0 ? rf : rb) * cs * s, w = rw * sn * s;
+        let f = (cs > 0 ? rf : rb) * cs * s, w = rw * sn * s;
+        if (mA > 0) {
+          const u = j / SEG;
+          const k = 0.5 + 0.20 * Math.sin(TAU * 2 * u + 7.0 * v + 0.7) + 0.16 * Math.sin(TAU * 3 * u - 11.0 * v + 2.1) + 0.10 * Math.sin(TAU * 5 * u + 23.0 * v + 4.2);
+          const od = A.smooth(mTh - 0.05, mTh + 0.05, 0.6 * k + 0.4 * v);
+          const lump = 0.5 + 0.5 * Math.sin(TAU * 7 * u + 31 * v) * Math.sin(TAU * 4 * u - 47 * v + 1.3);
+          const mf = 1 + mA * (od * (0.09 + 0.07 * lump) + 0.012);
+          f *= mf; w *= mf;
+        }
         buf[o] = ccx + vF[0] * f + vS[0] * w;
         buf[o + 1] = ccy + vF[1] * f + vS[1] * w;
         buf[o + 2] = ccz + vF[2] * f + vS[2] * w;
