@@ -18,6 +18,9 @@ const Chip = (() => {
     sit: mk({ pel: [-0.9, 2.2, 0], A: [62, 78, 55, 20, -22], h: [5.3, 7.4, 0.55], t: [2.4, 0.2, 2.0], fp: 0, fy: 14, hf: [0.45, 0.8, -0.35], hu: [0.3, 0.1, 1], hp: [-0.5, -0.8, 0.45], lp: [1, 0.5, 0.45], hc: 0.5, te: [-2, 0, 4, 10, 22, 40, 58] }),
     stand: mk({ pel: [-0.3, 2.5, 0], A: [78, 88, 80, 58, 2], h: [2.5, 7.5, 0.75], t: [2.3, 0.2, 1.9], fp: 0, fy: 12, hf: [0.5, -0.85, 0], hu: [0.85, 0.5, 0], hp: [-0.6, -0.6, 0.5], lp: [1, 0.5, 0.45], hc: 0.6, te: [0, 0, 2, 6, 12, 20, 30] }),
     sniff: mk({ pel: [-3.5, 3.5, 0], A: [14, -12, -24, -30, -50], h: [3.0, 0.3, 1.3], t: [-1.6, 0.2, 1.85], fp: 14, fy: 8, te: [14, 18, 22, 26, 30, 34, 38] }),
+    dig: mk({ pel: [-3.3, 3.6, 0], A: [10, -12, -20, -10, -35], h: [4.6, 0.2, 0.7], t: [-1.7, 0.2, 1.95], fp: 14, fy: 12, hp: [-0.6, 0.5, 0.75], te: [30, 40, 48, 52, 50, 44, 36] }),
+    digOver: mk({ pel: [-3.2, 3.1, 0], A: [26, 14, 6, -18, -60], h: [4.8, 0.9, 0.8], t: [-1.7, 0.2, 2.0], fp: 10, fy: 14, hp: [-0.7, 0.4, 0.7], te: [16, 22, 28, 32, 34, 34, 32] }),
+    digUp: mk({ pel: [-3.4, 3.45, 0], A: [16, -6, -14, -8, -24], h: [3.3, 0.3, 1.15], t: [-1.7, 0.2, 1.9], fp: 14, fy: 10, hc: 0.4, te: [20, 26, 32, 36, 38, 38, 36] }),
     climb: mk({ pel: [-3.2, 2.15, 0], A: [4, 0, 2, 14, 12], h: [5.4, 0.3, 2.2], t: [-3.6, 0.25, 2.6], fp: -4, fy: 40, hf: [0.85, 0, 0.5], hp: [-0.3, 0.4, 1], lp: [0.2, 0.4, 1], hc: 0.5, te: [-6, -6, -4, -2, 0, 2, 4] }),
     climbDown: mk({ pel: [-3.2, 2.15, 0], A: [4, 0, 2, 16, 22], h: [5.2, 0.3, 2.2], t: [-4.6, 0.25, 2.3], fp: -4, fy: 150, hf: [0.85, 0, 0.5], hp: [-0.3, 0.4, 1], lp: [-0.2, 0.4, 1], hc: 0.5, te: [-6, -6, -4, -2, 0, 2, 4] }),
     hop: [
@@ -173,8 +176,8 @@ const Chip = (() => {
   const lookAt = (p, w) => { S.look.target = p; S.look.wgt = w == null ? 1 : w; };
   const lookCam = () => lookAt(S.camPos, 0.9);
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
-  const clampGround = (x, z) => {
-    x = clamp(x, -9, 50); z = clamp(z, 0.5, 15);
+  const clampGround = (x, z, wide) => {      // wide: the bigger patch of ground used for hiding acorns
+    x = clamp(x, -9, 50); z = wide ? clamp(z, -11, 27) : clamp(z, 0.5, 15);
     const dx = x - World.TX, dz = z - World.TZ, d = Math.hypot(dx, dz), minD = World.R0 + 9;
     if (d < minD) { x = World.TX + dx / d * minD; z = World.TZ + dz / d * minD; }
     return [x, z];
@@ -186,13 +189,13 @@ const Chip = (() => {
     yield* tween(dur, t => { S.heading = h0 + d * ease(t); S.lf.q = groundQ(S.heading); S.lf.p[1] = 0.9 * Math.sin(Math.PI * t); setGoal(hopPose(0.72 + 0.5 * t, hopBuf)); });
     S.lf.p[1] = 0; ev('step', null, 0.6);
   }
-  function* goTo(tx, tz, stop, fast) {
-    [tx, tz] = clampGround(tx, tz);
+  function* goTo(tx, tz, stop, fast, wide, cam) {
+    [tx, tz] = clampGround(tx, tz, wide);
     let dx = tx - S.lf.p[0], dz = tz - S.lf.p[2], d = Math.hypot(dx, dz) - (stop || 0);
     const hT = Math.atan2(dz, dx);
     if (d < 1.2) { yield* faceTo(hT); return; }
     if (Math.abs(angDiff(hT, S.heading)) > 1.0) yield* faceTo(hT);
-    S.state = 'go'; S.cam.mode = 'follow';
+    S.state = 'go'; S.cam.mode = cam || 'follow';
     setGoal(POSE.rest, 34); yield* wait(0.06);
     const n = Math.max(1, Math.round(d / 9.5)), stride = d / n, Tc = 0.25 + 0.03 * clamp(stride / 9, 0.4, 1.3);
     S.w = 48;
@@ -393,7 +396,7 @@ const Chip = (() => {
     // content chewing, eyes half shut
     let t1 = 0; S.squint = 1;
     while (t1 < 1.1) { t1 += S.dt; S.add[I.A + 4] = 0.035 * Math.sin(t1 * 50); if (rnd() < S.dt * 6) ev('nib', S.lf.p, 0.5); yield; }
-    S.add.fill(0); S.squint = 0; S.busy = false; ev('happy');
+    S.add.fill(0); S.squint = 0; S.busy = false; ev('happy'); lastMeal = Math.min(S.time, lastMeal + 8);
   }
 
   // ---------- the trip to the hollow ----------
@@ -597,12 +600,220 @@ const Chip = (() => {
     yield* alert(0.5);
   }
 
+  // ---------- scatter hoarding: one acorn in one small hole, here and there over the ground ----------
+  const DIGX = 6.0;                              // the hole lies this far in front of the animal
+  const CACHE_MAX = 10, TRIP_MAX = 5;
+  let spotQ = [], wish = [], cachedOnce = false, nextTrip = 'cache', lastMeal = 0, lastTrip = -99;
+  const buried = () => G.caches.filter(c => c.st === 'buried');
+  const canCache = () => G.caches.length < World.NSITE - 1 && buried().length < CACHE_MAX;
+  const freeSpot = (x, z, gap) => { for (const c of G.caches) if (Math.hypot(c.p[0] - x, c.p[2] - z) < gap) return false; return true; };
+  const inField = (x, z) => x > 0.5 && x < 46 && z > -2.6 && z < 29.2 && Math.hypot(x - World.TX, z - World.TZ) > World.R0 + 15 && !(x > 34.5 && z > 22.5);
+  const hungerT = () => clamp(50 - 3 * buried().length, 26, 50);
+  function pickSpot() {
+    // spread them out, and make each run a fair way from the last place
+    let best = null, bs = -1e9;
+    for (let i = 0; i < 60; i++) {
+      const x = 1.5 + rnd() * 44, z = -2.5 + rnd() * 31.5;
+      if (!inField(x, z) || !freeSpot(x, z, 8.2)) continue;
+      let dmin = 30; for (const c of G.caches) dmin = Math.min(dmin, Math.hypot(c.p[0] - x, c.p[2] - z));
+      const dme = Math.hypot(x - S.lf.p[0], z - S.lf.p[2]);
+      const sc = Math.min(dmin, 22) + Math.min(dme, 24) * 0.4 - (dme < 12 ? 25 : 0) + rnd() * 6;
+      if (sc > bs) { bs = sc; best = [x, 0, z]; }
+    }
+    return best;
+  }
+  const newSite = (p, f) => { const c = { p: [p[0], 0, p[2]], dir: [f[0], f[2]], dig: 0, heap: 0, fill: 0, rs: 0, seed: rnd() * 10, st: 'work', item: null, age: 0, pulse: 0, left: 0 }; G.caches.push(c); return c; };
+  // come up behind a spot, facing the watcher, so that the hole and the paws are in plain view
+  function* approach(p, cam) {
+    const hd = (S.lf.p[0] <= p[0] ? 64 : 116) * D, f = [Math.cos(hd), 0, Math.sin(hd)];
+    const ax = p[0] - f[0] * DIGX, az = p[2] - f[2] * DIGX;
+    lookAt(p, 1);
+    yield* goTo(ax, az, 0, true, true, cam);
+    yield* faceTo(hd);
+    lookAt(null);
+    // the last little shuffle, so that the paws are right over the place
+    const p0 = S.lf.p.slice(), d = Math.hypot(ax - p0[0], az - p0[2]);
+    if (d > 0.25) yield* tween(0.1 + d * 0.03, t => { const e = ease(t); S.lf.p = [mix(p0[0], ax, e), 0.5 * Math.sin(Math.PI * t), mix(p0[2], az, e)]; });
+    S.lf.p = [ax, 0, az];
+  }
+  // forepaws scratching one after the other; fn(u) lets the caller move the earth while they work
+  function* scratch(c, dur, cover, fn) {
+    const f = lfX(), z = lfZ();
+    let t = 0, ph = rnd(), half = -1;
+    const w0 = [S.ov[0].w, S.ov[1].w];
+    while (t < dur) {
+      t += S.dt; fn(clamp(t / dur, 0, 1));
+      ph += S.dt * (cover ? 5.2 : 7.2);
+      const win = Math.min(1, t * 9);
+      for (let s = 0; s < 2; s++) {
+        const sg = s ? 1 : -1, a = TAU * (ph + s * 0.5), cs = Math.cos(a), sn = Math.sin(a);
+        let hx, hy, hz;
+        if (!cover) {      // rake the earth back out of the hole; the paw is lifted on its way forward again
+          hx = -1.0 + 0.8 * cs; hy = 0.25 + 0.9 * Math.max(0, -sn) - 1.0 * c.dig * (1 - c.fill) * Math.max(0, cs); hz = sg * (0.5 + 0.12 * sn);
+        } else {           // pull the loose earth in from the rim and over the acorn
+          const rr = 1.4 + 1.0 * cs; hx = -1.25 - 0.15 * rr; hz = sg * (0.25 + rr * 0.85); hy = 0.3 + 1.5 * c.fill * Math.pow(Math.max(0, 1 - (hx * hx + hz * hz) / 10.9), 1.5) + 0.8 * Math.max(0, -sn);
+        }
+        const o = S.ov[s]; o.p = add(c.p, add(scl(f, hx), add([0, hy, 0], scl(z, hz)))); o.w = mix(w0[s], 1, win); o.g = 0.25 + 0.3 * Math.max(0, sn);
+      }
+      // the whole body works with the paws
+      const a = S.add; a[I.PEL + 1] = 0.1 * Math.sin(TAU * ph * 2); a[I.Y + 1] = 0.07 * Math.sin(TAU * ph); a[I.Y + 2] = -0.05 * Math.sin(TAU * ph); a[I.R0] = 0.04 * Math.sin(TAU * ph);
+      a[I.A + 4] = 0.07 * Math.sin(TAU * ph * 2 + 1) - (cover ? 0 : 0.2 * Math.pow(Math.max(0, Math.sin(t * 5.2)), 4)); a[I.A + 3] = cover ? 0 : -0.14 * Math.pow(Math.max(0, Math.sin(t * 5.2)), 4);
+      const h = Math.floor(ph * 2);
+      if (h !== half) { half = h; ev(cover ? 'rake' : 'dig', c.p, 0.7 + 0.3 * rnd()); if (!cover) S.tailKick = Math.max(S.tailKick, 0.35); }
+      if (!cover) {        // earth flies out behind and to both sides
+        const n = S.dt * 46; let k = Math.floor(n) + (rnd() < n - Math.floor(n) ? 1 : 0);
+        while (k-- > 0) { const sd = rnd() < 0.5 ? -1 : 1; S.ev.push({ type: 'soil', p: add(c.p, add(scl(f, -0.6 - rnd() * 0.8), add([0, 0.35, 0], scl(z, sd * (0.6 + rnd() * 0.7))))), v: 1, vel: add(scl(f, -(rnd() * 30) + 8), add([0, 40 + rnd() * 85, 0], scl(z, sd * (16 + rnd() * 52)))) }); }
+      }
+      yield;
+    }
+    S.add.fill(0);
+  }
+  // one acorn is squeezed out of a cheek pouch and comes to the paws
+  function* cheekOut() {
+    const cs = mdir(headM(), [0, 0, 1])[2] > 0 ? 1 : 0;                       // the cheek the watcher can see, if it is no emptier than the other
+    const side = S.pouch[cs].length >= S.pouch[1 - cs].length ? cs : 1 - cs, sg = side ? 1 : -1, list = S.pouch[side];
+    if (!list.length) return null;
+    const lump = list[list.length - 1]; lump.free = true;
+    const p0 = lump.pos.slice(), r0 = lump.r, w0 = S.ov[side].w;
+    yield* tween(0.24, t => {
+      const e = ease(t); lump.pos = lerp3(p0, [MOUTHC[0], MOUTHC[1], MOUTHC[2] * sg], e); lump.r = mix(r0, 0.3, e);
+      S.ov[side].p = mpt(headM(), [p0[0] - 0.4 + 1.4 * e, p0[1] - 0.3, (Math.abs(p0[2]) + lump.r + 0.25) * sg]); S.ov[side].w = Math.max(w0 * (1 - t * 4), Math.min(1, t * 4));
+      S.add[I.RH] = 0.2 * sg * Math.sin(Math.PI * t);
+    });
+    list.pop(); ev('pop', mouthW(), pouchCount());
+    const a = G.items.find(q => q.state === 'pouched');
+    if (!a) return null;
+    a.state = 'held'; S.held = a; a.cap = false; a.spin = 0; a.scale = 0.4; a.holdL = [1.9, -0.5, 0]; holdT = null;
+    S.ov[0].w = S.ov[1].w = 1;
+    yield* tween(0.14, t => { a.holdL = lerp3([1.9, -0.5, 0], HOLD, ease(t)); a.scale = 0.4 + 0.6 * t; });
+    S.add.fill(0);
+    return a;
+  }
+  // dig a little hole, put one acorn in, rake the earth back over it and pat it down
+  function* bury(c, speed, close) {
+    S.state = 'bury'; S.busy = true; S.cam.focus = c.p; if (close) S.cam.mode = 'dig';
+    const k = 1 / speed, f = lfX(), z = lfZ();
+    setGoal(POSE.dig, 26); lookAt(null); S.sniff = 1.5;
+    yield* wait(0.22 * k);
+    yield* scratch(c, 1.25 * k, false, u => { const e = ease(u); c.dig = e; c.heap = e; c.rs = 4.3 * Math.sqrt(u); });
+    // the head comes up: out of the cheek, into the paws, for a moment in plain sight
+    setGoal(POSE.digUp, 22);
+    yield* wait(0.1 * k);
+    const a = yield* cheekOut();
+    if (!a) { c.st = 'empty'; c.left = 8; releaseLimbs(); S.busy = false; return; }
+    yield* wait(0.22 * k);
+    // down into the hole with it
+    setGoal(POSE.dig, 24);
+    S.held = null; a.state = 'toss'; a.holdL = null; holdT = null;
+    const from = a.p.slice(), to = [c.p[0], -1.1, c.p[2]], q0 = a.q, q1 = qlook(norm([0.3, 1, 0.25]), [1, 0, 0]);
+    yield* tween(0.2 * k, t => { const e = ease(t); a.p = lerp3(from, to, e); a.p[1] += 0.5 * Math.sin(Math.PI * t); a.q = qslerp(q0, q1, e); for (let s = 0; s < 2; s++) S.ov[s].p = add(a.p, add(scl(z, (s ? 1 : -1) * 0.75), scl(f, -0.5))); });
+    a.p = to; a.state = 'buried'; c.item = a; ev('clack', to, 3);
+    // two pushes with the nose to seat it
+    for (let i = 0; i < 2; i++) { yield* tween(0.11 * k, t => { const sn = Math.sin(Math.PI * t); S.add[I.A + 4] = -0.3 * sn; S.add[I.A + 3] = -0.24 * sn; S.add[I.A + 2] = -0.08 * sn; a.p[1] = to[1] - 0.1 * (i + ease(t)); }); ev('pat', to, 0.5); }
+    S.add.fill(0);
+    setGoal(POSE.digOver, 20);                                       // up over the hole to rake the earth back in
+    yield* scratch(c, 0.95 * k, true, u => { c.fill = ease(u); });
+    c.fill = 1; a.hidden = true;
+    // pat-pat-pat with both paws
+    for (let i = 0; i < 3; i++) {
+      yield* tween(0.13 * k, t => {
+        const sn = Math.sin(Math.PI * t);
+        for (let s = 0; s < 2; s++) S.ov[s].p = add(c.p, add(scl(f, -1.3), add([0, 2.3 - 1.05 * sn - 0.2 * sn, 0], scl(z, (s ? 1 : -1) * 0.75))));
+        c.pulse = -0.2 * sn; S.add[I.A + 1] = -0.1 * sn; S.add[I.A + 2] = -0.08 * sn; S.add[I.PEL + 1] = -0.25 * sn; S.add[I.A + 4] = 0.1 * sn;
+      });
+      ev('pat', c.p, 1);
+    }
+    c.pulse = 0; c.st = 'buried'; S.add.fill(0);
+    yield* fadeLimbs(0.1);
+    S.busy = false;
+  }
+  // cheeks full: off across the ground, hiding the acorns one here, one there
+  function* scatterTrip() {
+    if (pouchCount() >= 5) yield* showOff();
+    let n = 0;
+    while (pouchCount() > 0 && n < TRIP_MAX && canCache()) {
+      if (G.drag && G.drag.item.state === 'drag') break;
+      let sp = null;
+      while (spotQ.length && !sp) { const q = spotQ.shift(); if (inField(q[0], q[2]) && freeSpot(q[0], q[2], 7.6)) sp = q; }
+      sp = sp || pickSpot(); if (!sp) break;
+      yield* approach(sp, n === 0 ? 'follow' : 'map');
+      const c = newSite(add(S.lf.p, scl(lfX(), DIGX)), lfX());
+      yield* bury(c, n === 0 ? 1 : 1.3, n === 0);
+      n++; cachedOnce = true;
+      // a quick look about before running on; after the first one the view rises to take in the whole ground
+      S.cam.mode = 'map'; S.state = 'idle';
+      setGoal(POSE.fours, 26); lookAt(add(S.lf.p, [30 * (rnd() - 0.5), 8, 30]), 0.8); S.tailKick = 0.5;
+      yield* wait(n === 1 ? 0.8 : 0.22); lookAt(null);
+    }
+    spotQ.length = 0; lastTrip = S.time;
+    if (n && !(G.drag && G.drag.item.state === 'drag')) {      // done: sit up in the middle of it all
+      S.cam.mode = 'map'; setGoal(POSE.stand, 22); lookCam(); S.blink = 1; ev('happy');
+      yield* wait(1.9); lookAt(null);
+    }
+  }
+  // gnaw the shell off an acorn and eat it
+  function* gnaw(a) {
+    S.state = 'eat'; S.cam.mode = 'close'; S.busy = true;
+    const h0 = (a.holdL || HOLD).slice(), h1 = [2.8, -1.08, 0];
+    for (let k = 0; k < 2; k++) { const s0 = a.spin || 0; S.sniff = 1; yield* tween(0.11, t => { a.spin = s0 + 2.1 * ease(t); a.holdL = lerp3(h0, h1, (k + t) / 2); }); yield* wait(0.1); }
+    let t0 = 0; a.peel = 0.001;                                    // chips of shell fly, the pale kernel shows
+    while (t0 < 1.5) { t0 += S.dt; a.peel = clamp(t0 / 1.4, 0.001, 1); a.spin += S.dt * 3.1; S.add[I.A + 4] = 0.05 * Math.sin(t0 * 62); S.sniff = 1; if (rnd() < S.dt * 11) ev('nib', a.p); if (rnd() < S.dt * 9) ev('shell', a.p); yield; }
+    for (let k = 0; k < 4; k++) {                                  // then bite by bite
+      const s0 = a.scale;
+      yield* tween(0.12, t => { S.add[I.A + 4] = -0.13 * Math.sin(Math.PI * t); a.scale = s0 * (1 - 0.3 * ease(t)); });
+      ev('crunch', a.p);
+      let t1 = 0; while (t1 < 0.28) { t1 += S.dt; S.add[I.A + 4] = 0.04 * Math.sin(t1 * 55); yield; }
+    }
+    const s1 = a.scale;
+    yield* tween(0.16, t => { a.holdL = lerp3(h1, [1.8, -0.4, 0], t); a.scale = s1 * (1 - t); });
+    a.state = 'gone'; S.held = null; a.holdL = null; holdT = null;
+    yield* fadeLimbs(0.12);
+    let t2 = 0; S.squint = 1;                                      // content chewing, eyes half shut
+    while (t2 < 1.0) { t2 += S.dt; S.add[I.A + 4] = 0.035 * Math.sin(t2 * 50); if (rnd() < S.dt * 6) ev('nib', S.lf.p, 0.5); yield; }
+    S.add.fill(0); S.squint = 0; S.busy = false; ev('happy'); lastMeal = S.time;
+  }
+  // later: remember a place, go back to it, dig the acorn up again and eat it
+  function* recover(c) {
+    S.state = 'recall'; S.cam.mode = 'follow';
+    setGoal(POSE.stand, 24); lookAt(World.holeC, 0.9); yield* wait(0.4);          // sit up, take a bearing: the tree... then the place
+    lookAt(c.p, 1); S.earV[0] -= 10; S.earV[1] -= 10; yield* wait(0.45);
+    yield* approach(c.p);
+    if (c.st !== 'buried') return;
+    S.busy = true; S.state = 'dig'; S.cam.focus = c.p; S.cam.mode = 'dig';
+    setGoal(POSE.dig, 24); S.sniff = 2; yield* wait(0.3); S.sniff = 2; yield* wait(0.3);   // the nose checks first
+    const a = c.item; c.st = 'work';
+    yield* scratch(c, 1.2, false, u => { c.fill = 1 - ease(u); if (u > 0.3) a.hidden = false; });
+    c.fill = 0; c.item = null; c.st = 'empty'; c.left = 0; a.hidden = false;
+    // there it is: both paws close round it and lift it out
+    for (let s = 0; s < 2; s++) S.ov[s].p = add(a.p, scl(lfZ(), (s ? 1 : -1) * 0.5));
+    S.ov[0].w = S.ov[1].w = 1;
+    a.state = 'held'; S.held = a; a.spin = 0; a.scale = 1; a.holdL = null; holdT = { from: a.p.slice(), k: 0 }; ev('grab', a.p); ev('found');
+    const h0 = S.heading, h1 = faceCamHeading();
+    setGoal(POSE.sit, 17); S.cam.mode = 'close';
+    yield* tween(0.4, t => { holdT.k = Math.max(holdT.k, t); S.heading = h0 + angDiff(h1, h0) * ease(t); S.lf.q = groundQ(S.heading); });
+    lookCam(); S.blink = 1; yield* wait(0.4); lookAt(null);
+    yield* gnaw(a);
+  }
+
   // ---------- the mind: what to do next ----------
   let cur = null, G = null, idleCount = 0, lastFood = 0, request = null;
   function* decide() {
     S.mode = 'free'; S.claim = null;
     if (S.surface !== 'ground') { yield* wait(0.1); return; }
-    if (request) { const r = request; request = null; if (r.type === 'tap') { yield* react(G); return; } if (r.type === 'call') { yield* comeTo(r.p); return; } }
+    if (request) {
+      const r = request; request = null;
+      if (r.type === 'tap') { yield* react(G); return; }
+      if (r.type === 'dig') { if (r.c.st === 'buried') { S.mode = 'recover'; yield* recover(r.c); } return; }
+      if (r.type === 'call') {
+        const q = r.raw;       // a touch on open ground, with something in the cheeks: that is where the next acorn goes
+        if (q && pouchCount() > 0 && canCache() && inField(q[0], q[2]) && freeSpot(q[0], q[2], 7.6)) {
+          S.mode = 'cache'; yield* approach(q); const c = newSite(add(S.lf.p, scl(lfX(), DIGX)), lfX()); yield* bury(c, 1, true); cachedOnce = true;
+          setGoal(POSE.fours, 26); lookCam(); S.tailKick = 0.5; yield* wait(0.5); lookAt(null); return;
+        }
+        yield* comeTo(r.p); return;
+      }
+    }
+    if (wish.length) { const c = wish.shift(); if (c.st === 'buried') { S.mode = 'recover'; yield* recover(c); return; } }
     const cnt0 = pouchCount();
     if (G.drag && G.drag.item.state === 'drag' && !(G.drag.item.kind === 0 && cnt0 >= 8)) { S.mode = 'beg'; yield* beg(G); return; }
     const foods = G.items.filter(a => a.state === 'rest' && !a.claimed && a.p[0] > -9 && a.p[0] < 52 && a.p[2] > 0.5 && a.p[2] < 17);
@@ -611,7 +822,18 @@ const Chip = (() => {
     const seeds = foods.filter(a => a.kind === 3), acs = foods.filter(a => a.kind !== 3);
     const near = arr => arr.reduce((b, a) => (!b || dist(a.p, S.lf.p) < dist(b.p, S.lf.p)) ? a : b, null);
     if (seeds.length) { const a = near(seeds); a.claimed = true; S.mode = 'pick'; S.claim = a; lookAt(a.p, 1); yield* alert(0.22, a.p); yield* goTo(a.p[0], a.p[2], 6.5); if (a.state === 'rest') { yield* faceTo(Math.atan2(a.p[2] - S.lf.p[2], a.p[0] - S.lf.p[0])); setGoal(POSE.sniff, 24); S.sniff = 1.5; yield* wait(0.4); for (let s = 0; s < 2; s++) S.ov[s].p = a.p.slice(); yield* takeFromAir(a); } return; }
-    if (cnt >= 8 || (cnt >= 6 && !acs.length) || (cnt > 0 && !acs.length && S.time - lastFood > 7)) { S.mode = 'store'; yield* storeTrip(G.items); return; }
+    const full = cnt >= 8 || (cnt >= 6 && !acs.length) || (cnt > 0 && !acs.length && S.time - lastFood > 7);
+    const demo = !cachedOnce && (cnt >= 5 || (cnt >= 1 && S.time > 34));        // the first hiding trip comes early, so that it is sure to be seen
+    if (full || demo) {
+      if (canCache() && (demo || (nextTrip === 'cache' && CACHE_MAX - buried().length >= 3))) {
+        const first = !cachedOnce;
+        S.mode = 'cache'; yield* scatterTrip(); nextTrip = 'hollow';
+        lastMeal = first ? S.time - hungerT() + 5 : Math.max(lastMeal, S.time - hungerT() + 14);   // the first time, one is dug up again soon after; later, not straight away
+      } else { S.mode = 'store'; yield* storeTrip(G.items); nextTrip = 'cache'; }
+      return;
+    }
+    const bur = buried();
+    if (bur.length && cnt < 8 && S.time - lastMeal > hungerT() && S.time - lastTrip > 4.5) { S.mode = 'recover'; yield* recover(bur[0]); return; }
     if (acs.length && cnt < 8) { const a = near(acs); S.mode = 'pick'; S.claim = a; a.claimed = true; yield* alert(0.2, a.p); yield* pick(a); return; }
     idleCount++;
     const r = rnd();
@@ -628,14 +850,19 @@ const Chip = (() => {
     S.shade += ((S.inHollow ? 0.62 : 1) - S.shade) * (1 - Math.exp(-dt * 6));
   }
   // taps: interrupt only when the animal is free to respond; otherwise it answers with a twitch
-  function poke(type, p) {
+  function poke(type, p, raw) {
     S.earV[0] -= 10 + rnd() * 6; S.earV[1] -= 10 + rnd() * 6; S.blink = 1;
-    if (S.busy || S.surface !== 'ground' || S.mode === 'store') { if (type === 'tap') { ev('chirp'); S.tailKick = 0.8; lookCam(); } return false; }
-    request = { type, p }; interrupt();
+    if (S.busy || S.surface !== 'ground' || S.mode === 'store' || S.mode === 'cache') {
+      if (type === 'tap') { ev('chirp'); S.tailKick = 0.8; lookCam(); }
+      if (type === 'dig' && wish.length < 2 && wish.indexOf(p) < 0) wish.push(p);                 // remembered until the paws are free
+      if (type === 'call' && S.mode === 'cache' && raw && spotQ.length < 3) spotQ.push(raw);       // "the next one here"
+      return false;
+    }
+    request = type === 'dig' ? { type, c: p } : { type, p, raw }; interrupt();
     return true;
   }
   function interrupt() { releaseLimbs(); S.add.fill(0); S.squint = 0; S.lf.p[1] = 0; S.lf.q = groundQ(S.heading); if (S.claim) S.claim.claimed = false; setGoal(POSE.fours, 26); cur = decide(); }
-  function dragStarted() { if (!S.busy && S.surface === 'ground' && S.mode !== 'store') interrupt(); }
+  function dragStarted() { if (!S.busy && S.surface === 'ground' && S.mode !== 'store' && S.mode !== 'cache') interrupt(); }
   const lids = () => { const b = S.blink > 0 ? Math.pow(Math.sin(clamp(S.blink, 0, 1) * Math.PI), 0.6) : 0; const sq = S.squintS = (S.squintS || 0) + ((S.squint || 0) - (S.squintS || 0)) * 0.15; return [mix(mix(0.93, 0.36, sq), -0.24, b), mix(mix(-0.95, -0.40, sq), -0.08, b)]; };
   return { S, POSE, I, init, update, poke, dragStarted, pouchCount, lids, mouthW, headM, pileSlot };
 })();
