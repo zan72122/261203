@@ -316,7 +316,8 @@
   // ---- はじめの配置
   N.init = function () {
     N.patch = { x: -1.2, z: -1.68, rx: 0.25, rz: 0.22 };
-    const n0 = makeNest(0, T.NESTS[0][0], T.NESTS[0][1], -0.4), n1 = makeNest(1, T.NESTS[1][0], T.NESTS[1][1], 0.45);
+    // heading: 巣にすわるときの向き（こちら向きから左右へふる角度）。横顔に近いほうが、すわっているのが分かりやすい
+    const n0 = makeNest(0, T.NESTS[0][0], T.NESTS[0][1], 0.95), n1 = makeNest(1, T.NESTS[1][0], T.NESTS[1][1], -1.05);
     N.nests.push(n0, n1);
     const fill = (n, cnt, ang) => { for (let i = 0; i < cnt; i++) { const s = N.pickSlot(n, ang); if (s) seat(newPebble(), s); } };
     fill(n0, 22, Math.PI);      // となりの巣: 1段目はそろい、2段目もだいぶできている

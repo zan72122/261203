@@ -331,7 +331,7 @@
     const n = s.nest;
     const fy = Math.atan2(VIEW[0] - n.x, VIEW[2] - n.z) + n.heading;      // すわる向き（ななめにこちら向き）
     if (s.ph === 0) { // 奥のふちへ回る
-      if (s.sx === undefined) { N.standAt(n, Math.PI - n.heading * 0.6, 0.43, sp); s.sx = sp[0]; s.sz = sp[1]; }
+      if (s.sx === undefined) { N.standAt(n, fy + Math.PI, 0.43, sp); s.sx = sp[0]; s.sz = sp[1]; }       // すわる向きの真後ろから入る
       route(this, n, s.sx, s.sz, wp);
       this.walkCtl(dt, wp[0], wp[1], 0.42, W, false);
       tgt[0] = n.x; tgt[1] = n.y0 + 0.25; tgt[2] = n.z; this.lookPt = tgt;
@@ -341,7 +341,7 @@
       return false;
     }
     if (s.ph === 1) { // 石をまたいで、まん中へ
-      const cx = n.x - Math.sin(fy) * 0.09, cz = n.z - Math.cos(fy) * 0.09;
+      const cx = n.x - Math.sin(fy) * 0.2 * this.size, cz = n.z - Math.cos(fy) * 0.2 * this.size;     // 奥のふちに立つ（ここから前へ腹ばいになる）
       const d = this.walkCtl(dt, cx, cz, 0.24, W, false);
       tgt[0] = n.x; tgt[1] = n.y0 + 0.15; tgt[2] = n.z + 0.3; this.lookPt = tgt;
       this.add.fa[0] += 0.3; this.add.fa[1] += 0.3;
@@ -356,17 +356,19 @@
   };
   PP.in_nestlie = function () {
     if (this.mode !== 'land' || !this.inNest) return;
-    const k = 0.2 * this.size;
+    const n = this.inNest;
     this.heading = this.yaw;
-    this.x += Math.sin(this.yaw) * k; this.z += Math.cos(this.yaw) * k;
+    this.x = n.x; this.z = n.z;          // 体のまん中が、巣のまん中に来るように
     this.vel[0] = this.vel[1] = this.vel[2] = 0; this.speed = 0; this.kick = 0;
-    this.setMode('prone', 0.6);
-    if (Au()) Au().thud(0.25);
+    this.setMode('prone', 0.7);
+    this.setT({ fa: [0.14, 0.14], fc: [0.05, 0.05], squash: 0.85 });    // 翼はたたむ
+    if (Au()) Au().thud(0.2);
   };
   PP.do_nestlie = function (dt, s, W) {
     if (this.mode !== 'prone' || !this.inNest) return true;
     const a = this.add;
     this.speed = 0; this.kick = damp(this.kick, 0, 6, dt);
+    if (s.busy && s.t > 6) s.busy = false;
     this.tg.puff = 0.5;
     this.gaze(dt, W);
     const q = this.sq;
@@ -384,10 +386,11 @@
 
   // ---------- だれが、いつ、どこの石を運ぶか
   Eco.restPlan = function (n, first) {
-    const pl = [{ type: 'nestin', nest: n }];
-    if (first) pl.push({ type: 'act', name: 'celebrate', dur: 2.7 });
+    // できあがった時は、魚が飛んできても まず巣にすわる（busy）
+    const pl = [{ type: 'nestin', nest: n, busy: !!first }];
+    if (first) pl.push({ type: 'act', name: 'celebrate', dur: 2.7, busy: true });
     else if (rnd() < 0.4) pl.push({ type: 'act', name: 'call', dur: 2.3 });
-    pl.push({ type: 'nestlie', nest: n, dur: first ? rr(10, 13) : rr(8, 16) });
+    pl.push({ type: 'nestlie', nest: n, dur: first ? rr(10, 13) : rr(8, 16), busy: !!first });
     return pl;
   };
   Eco.guarding = function (ow, n) { // 持ち主が巣のそばで、手があいている

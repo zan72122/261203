@@ -106,7 +106,8 @@
   // 足もとの高さ。自分の巣の上にいるときは、積んだ石の分だけ高い
   PP.gh = function (x, z) {
     const h = T.h(x, z);
-    return this.inNest ? h + A.Nest.bump(this.inNest, x, z) : h;
+    // すわっている時は、石の輪に少し体をうずめる
+    return this.inNest ? h + A.Nest.bump(this.inNest, x, z) - (this.mode === 'prone' ? 0.03 : 0) : h;
   };
   PP.footHome = function (m, o) {
     const sg = m === 0 ? 1 : -1, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), w = 0.058 * this.size;
@@ -977,6 +978,7 @@
       gy = this.gh(this.x, this.z);
       T.normal(this.x, this.z, tn);
       T.grad(this.x, this.z, tg2);
+      if (this.inNest) { tn[0] = 0; tn[1] = 1; tn[2] = 0; tg2[0] = 0; tg2[1] = 0; }   // 石の巣の上では、体を水平にしてすわる
       const hx = Math.sin(this.heading), hz = Math.cos(this.heading);
       let ty = tg2[0] * hx + tg2[1] * hz;
       const tl = Math.hypot(hx, ty, hz);
