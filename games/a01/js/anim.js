@@ -603,7 +603,7 @@ const Chip = (() => {
   // ---------- scatter hoarding: one acorn in one small hole, here and there over the ground ----------
   const DIGX = 6.0;                              // the hole lies this far in front of the animal
   const CACHE_MAX = 10, TRIP_MAX = 5;
-  let spotQ = [], wish = [], cachedOnce = false, nextTrip = 'cache', lastMeal = 0, lastTrip = -99;
+  let spotQ = [], wish = [], cachedOnce = false, nextTrip = 'cache', lastMeal = 0, lastTrip = -99, firstRecall = false;
   const buried = () => G.caches.filter(c => c.st === 'buried');
   const canCache = () => G.caches.length < World.NSITE - 1 && buried().length < CACHE_MAX;
   const freeSpot = (x, z, gap) => { for (const c of G.caches) if (Math.hypot(c.p[0] - x, c.p[2] - z) < gap) return false; return true; };
@@ -738,7 +738,7 @@ const Chip = (() => {
       sp = sp || pickSpot(); if (!sp) break;
       yield* approach(sp, n === 0 ? 'follow' : 'map');
       const c = newSite(add(S.lf.p, scl(lfX(), DIGX)), lfX());
-      yield* bury(c, n === 0 ? 1 : 1.3, n === 0);
+      yield* bury(c, n === 0 ? 1 : 1.5, n === 0);
       n++; cachedOnce = true;
       // a quick look about before running on; after the first one the view rises to take in the whole ground
       S.cam.mode = 'map'; S.state = 'idle';
@@ -814,6 +814,10 @@ const Chip = (() => {
       }
     }
     if (wish.length) { const c = wish.shift(); if (c.st === 'buried') { S.mode = 'recover'; yield* recover(c); return; } }
+    if (firstRecall) {          // the very first time: a short breath, then back to the first hiding place to fetch one
+      firstRecall = false;
+      if (!(G.drag && G.drag.item.state === 'drag') && buried().length) { S.cam.mode = 'follow'; setGoal(POSE.fours, 24); lookAt(add(S.lf.p, [16, 5, 30]), 0.8); yield* wait(0.6); S.mode = 'recover'; yield* recover(buried()[0]); return; }
+    }
     const cnt0 = pouchCount();
     if (G.drag && G.drag.item.state === 'drag' && !(G.drag.item.kind === 0 && cnt0 >= 8)) { S.mode = 'beg'; yield* beg(G); return; }
     const foods = G.items.filter(a => a.state === 'rest' && !a.claimed && a.p[0] > -9 && a.p[0] < 52 && a.p[2] > 0.5 && a.p[2] < 17);
@@ -828,7 +832,7 @@ const Chip = (() => {
       if (canCache() && (demo || (nextTrip === 'cache' && CACHE_MAX - buried().length >= 3))) {
         const first = !cachedOnce;
         S.mode = 'cache'; yield* scatterTrip(); nextTrip = 'hollow';
-        lastMeal = first ? S.time - hungerT() + 5 : Math.max(lastMeal, S.time - hungerT() + 14);   // the first time, one is dug up again soon after; later, not straight away
+        lastMeal = Math.max(lastMeal, S.time - hungerT() + 14); firstRecall = first && buried().length > 1;   // the first time, one is dug up again soon after; later, not straight away
       } else { S.mode = 'store'; yield* storeTrip(G.items); nextTrip = 'cache'; }
       return;
     }
