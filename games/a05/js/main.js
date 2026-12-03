@@ -229,7 +229,9 @@ window.A05.boot = function () {
     // binky show / bunny flop
     bk: null, binkyN: 0, seenBinky: false, lastShowT: -99, fedSinceShow: 0, introHop: false,
     autoBinkyAt: qs.binky ? parseFloat(qs.binky) : 9, melt: 0,
-    flopSide: 1, flopFrom: '', flopIdle: 0, flopDue: false, flopAt: 0, seenFlop: false, lastFlopT: -99, twitchT: 3
+    flopSide: 1, flopFrom: '', flopIdle: 0, flopDue: false, flopAt: 0, seenFlop: false, lastFlopT: -99, twitchT: 3,
+    // nest material: how full the mouth is with grass (0..1), how many trips so far
+    carry: 0, nestTrips: 0, nestPicks: 0
   };
 
   function setState(s, sub) { B.state = s; B.t = 0; B.sub = sub || ''; B.subT = 0; }
@@ -361,8 +363,11 @@ window.A05.boot = function () {
       var r = Math.random();
       var calm = B.gameT - B.lastTouchT > 8;
       // now and then it remembers its burrow and pops through on its own
-      if (B.digDone && calm && B.gameT - (B.lastTunnelT || 0) > 38 && Math.random() < 0.3) {
-        startTunnel(Math.random() < 0.6 ? HOLE_A : HOLE_B);
+      // (the first such trip comes sooner, and most trips it takes bedding along: a whole mouthful of grass)
+      var gap = B.nestTrips ? 38 : 22;
+      if (B.digDone && calm && !B.hop && B.gameT - (B.lastTunnelT || 0) > gap && B.gameT - B.lastFlopT > 6 && B.gameT - B.lastShowT > 5 && Math.random() < (B.nestTrips ? 0.3 : 0.6)) {
+        if (!B.nestTrips || Math.random() < 0.65) startNest();
+        else startTunnel(Math.random() < 0.6 ? HOLE_A : HOLE_B);
         return;
       }
       // left in peace: a burst of joy out of nowhere, or a sudden flop in the sun
@@ -960,6 +965,45 @@ window.A05.boot = function () {
     }
   }
 
+  // ---- nest material: a rabbit furnishing its burrow tears off grass until its mouth is stuffed full
+  // (blades sticking out on both sides like a huge moustache) and carries the lot down the hole.
+  function startNest() {
+    B.carry = 0; B.nestPicks = 0; B.nestTrips++; B.lastTunnelT = B.gameT; B.interest = null;
+    setState('nest', 'pick');
+    earsAlert(null);
+  }
+  function dropCarry() {
+    if (B.carry <= 0.01) { B.carry = 0; return; }
+    if (rabbit.visible) grassBits(rabbit.mouthWorld(), Math.round(10 * B.carry), 0.35, 0, 0);
+    B.carry = 0;
+  }
+  function nestUpdate(dt) {
+    var c = rabbit.ctl;
+    c.stand = 0; c.groom = 0; c.chew = 0; c.lean = [0, 0, 0];
+    B.subT += dt; B.earBack = 0.08;
+    var f = pickFood();
+    if (f) { dropCarry(); B.food = f; setState('eat', 'approach'); return; }
+    if (B.sub === 'pick') {
+      // nose down into the lawn ... a tug ... and up comes another tuft
+      var T = 0.82, k = Math.floor(B.subT / T), ph = B.subT / T - k;
+      c.down = ph < 0.62 ? 1 : 0.45; c.lookW = 0; c.noseRate = 8;
+      if (ph < 0.5 && Math.random() < dt * 6) Snd.sniff();
+      if (ph >= 0.62 && B.nestPicks <= k) {
+        B.nestPicks = k + 1;
+        B.carry = Math.min(1, B.nestPicks / 3);
+        Snd.rip(); grassBits(rabbit.mouthWorld(), 5, 0.4, 0, 0);
+        c.earFlick = 0.6;
+      }
+      if (B.nestPicks >= 3 && ph > 0.95) setSub('show');
+    } else if (B.sub === 'show') {
+      // head up, cheeks bulging, a look at the child: "see how much I've got"
+      c.down = 0; c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 9;
+      var camYaw = Math.atan2(env.camPos[0] * 0.5 - rabbit.pos[0], env.camPos[2] - rabbit.pos[2]);
+      if (B.subT < 0.5 && Math.abs(M.angDiff(rabbit.yaw, camYaw)) > 0.9) faceYaw(camYaw, 0.6);
+      if (B.subT > 1.25 && !B.hop) startTunnel(HOLE_B);
+    }
+  }
+
   // later trips through the burrow
   function startTunnel(from) {
     if (!B.digDone || B.state === 'tunnel' || B.state === 'emerge' || B.state === 'dig') return;
@@ -983,7 +1027,7 @@ window.A05.boot = function () {
       rabbit.pos[0] = sp[0] - side * 13 * ue;
       B.pitchT = 1.35 * ue; B.sink = -30 * ue;
       if (Math.random() < dt * 25) kit.spawn([h[0] + rnd(-5, 5), 1, h[1] + rnd(-5, 5)], [side * rnd(20, 120), rnd(60, 190), rnd(-60, 60)], rnd(0.3, 0.7), [0.16, 0.105, 0.06], 1.5, 0);
-      if (u >= 1) { rabbit.visible = false; c.kick = 0; c.dig = 0; setSub('under'); }
+      if (u >= 1) { rabbit.visible = false; c.kick = 0; c.dig = 0; B.carry = 0; setSub('under'); }   // the bedding stays below
     } else if (B.sub === 'under') {
       if (B.subT > 0.8) beginEmerge(B.tunnelTo, false);
     }
@@ -1235,6 +1279,7 @@ window.A05.boot = function () {
       case 'pet': petUpdate(dt); break;
       case 'binky': binkyUpdate(dt); break;
       case 'flop': flopUpdate(dt); break;
+      case 'nest': nestUpdate(dt); break;
       case 'dig': digUpdate(dt); break;
       case 'emerge': emergeUpdate(dt); break;
       case 'tunnel': tunnelUpdate(dt); break;
@@ -1246,6 +1291,10 @@ window.A05.boot = function () {
       B.bliss = 0; B.petting = false; startDig();
     }
     if (B.swallowT > 0) { B.swallowT -= dt; if (B.state === 'idle') c.chew = 1; }
+    if (B.carry > 0.01) {
+      if (B.state !== 'nest' && B.state !== 'tunnel') dropCarry();     // stroked, startled, fed: it lets the grass fall
+      else c.jawOpen = Math.max(c.jawOpen, 0.3);
+    }
     // bliss drives the pancake, the ears and the eyelids
     if (B.state === 'flop' || B.state === 'binky') { /* these two own the pose */ }
     else if (B.state === 'pet' || B.bliss > 0.01) {
@@ -1315,6 +1364,10 @@ window.A05.boot = function () {
       focus = [rp[0] * 0.86, 5 + B.bk.hMax * 0.42 + B.yOff * 0.22, rp[2] - 6];
       fov = M.clamp(2 * Math.atan((B.bk.hMax + 30) * 0.5 / dC) * 180 / Math.PI, 38, 52);
       cam.kAt = 5.5; cam.kFov = 5;
+    } else if (B.state === 'nest') {
+      var hpn = headPos();
+      focus = [hpn[0] * 0.85, hpn[1] - 3, hpn[2] - 12]; fov = B.sub === 'show' ? 25 : 28;
+      cam.kAt = 3; cam.kFov = 2.6;
     } else if (B.state === 'flop') {
       var sp2 = rabbit.boneWorld('spine', [0, 6, 2]);
       focus = [sp2[0] * 0.85, 6, sp2[2] - 10]; fov = B.sub === 'lie' ? 27 : 31;
@@ -1384,6 +1437,11 @@ window.A05.boot = function () {
       if (f.state === 'gone') return;
       kit.drawFood(f.type, f.origin, qFromZ(f.dir, f.roll), f.eaten, f.bend, f.scale);
     });
+    if (B.carry > 0.01 && rabbit.visible) {
+      var hx = M.norm(rabbit.boneDir('head', [1, 0, 0])), hy = M.norm(rabbit.boneDir('head', [0, 1, 0])), hz = M.norm(rabbit.boneDir('head', [0, 0, 1]));
+      var mp = M.add(rabbit.mouthWorld(), M.add(M.mul(hz, 0.45), M.mul(hy, -0.1)));
+      kit.drawSheaf(mp, quatFromBasis(hx, hy, hz), B.carry);
+    }
     kit.end();
     rabbit.draw(env);
     kit.drawParticles(env);
@@ -1481,7 +1539,7 @@ window.A05.boot = function () {
     rabbit: rabbit, scene: scene, cam: cam, env: env, B: B, foods: foods, slots: slots, kit: kit, quality: quality,
     sim: function (sec, dt) { dt = dt || 1 / 30; for (var t = 0; t < sec; t += dt) step(dt); },
     down: onDown, move: onMove, up: onUp, project: project, slotHandle: slotHandle, startDig: startDig,
-    getFoods: function () { return foods; }, pointer: pointer, hold: !!qs.hold, startBinky: startBinky, startFlop: startFlop,
+    getFoods: function () { return foods; }, pointer: pointer, hold: !!qs.hold, startBinky: startBinky, startFlop: startFlop, startNest: startNest,
     setCam: function (a) { debugCam = a ? { eye: [a[0], a[1], a[2]], at: [a[3], a[4], a[5]], fov: a[6] || 36 } : null; },
     dbg: function () { var f = B.food; if (!f) return null; var bp = bitePoint(f), gy = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]); return { bp: bp, m: rabbit.mouthWorld(), lean: rabbit.ctl.lean, down: rabbit.ctl.down, st: f.state, sub: B.sub, biteT: B.biteT, hop: !!B.hop, pause: B.pause, pos: rabbit.pos, yaw: rabbit.yaw, rc: reachFor(M.clamp(bp[1] - gy, 1.5, MAX_REACH_Y)), ry: bp[1] - gy }; }, beginEmerge: beginEmerge, HOLE_A: HOLE_A, HOLE_B: HOLE_B
   };

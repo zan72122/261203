@@ -222,6 +222,12 @@
       noise({ f: 3600, dur: 0.22, g: 0.03, q: 0.6, a: 0.03, at: 0.03 });
       tone({ f: 620, f2: 420, dur: 0.16, sweep: 0.14, g: 0.035, at: 0.16 });
     },
+    rip: function () {
+      // a tuft of grass torn off at the root
+      if (!ok('rip', 0.15)) return;
+      noise({ f: 3000, f2: 1100, dur: 0.10, g: 0.07, q: 1.3, a: 0.004 });
+      noise({ f: 5200, dur: 0.12, g: 0.022, q: 0.6, a: 0.02, at: 0.03 });
+    },
     sigh: function () {
       if (!ok('sigh', 1.2)) return;
       noise({ f: 1100, f2: 520, dur: 0.62, g: 0.014, q: 0.7, a: 0.2 });

@@ -342,6 +342,35 @@
     return { weave: m.build(), inner: inner.build() };
   }
 
+  // ---- a mouthful of long grass for the nest: a sheaf held crosswise in the teeth (local +X = the rabbit's left).
+  // Every blade carries its own "along" value, so the same mesh can show a third, two thirds or a whole mouthful.
+  function makeSheaf(rnd) {
+    var m = new MeshB(), N = 60, SEG = 3;
+    for (var k = 0; k < N; k++) {
+      var sgn = k % 2 ? 1 : -1;
+      var along = 1 - (k + 0.5) / N;
+      var L = 5.5 + rnd() * 5.5, w = 0.26 + rnd() * 0.2;
+      var d = M.norm([sgn, (rnd() - 0.42) * 0.95, (rnd() - 0.3) * 0.75]);
+      // each blade starts a little on the far side of the mouth, so the middle is a thick wad
+      var start = [-sgn * (0.5 + rnd() * 1.3), (rnd() - 0.5) * 0.8, (rnd() - 0.5) * 1.0];
+      var droop = 0.4 + rnd() * 1.0, g = 0.8 + rnd() * 0.5;
+      var side = M.norm(M.cross(d, [0.2 * (rnd() - 0.5), 1, 0.5 * (rnd() - 0.5)]));
+      var nrm = M.norm(M.cross(side, d));
+      var prev = null;
+      for (var q = 0; q <= SEG; q++) {
+        var t = q / SEG;
+        var pp = [start[0] + d[0] * L * t, start[1] + d[1] * L * t - droop * t * t * L * 0.2, start[2] + d[2] * L * t];
+        var wd = w * (1 - 0.8 * t * t);
+        var col = [M.lerp(0.055, 0.135, t) * g, M.lerp(0.15, 0.245, t) * g, M.lerp(0.03, 0.055, t) * g];
+        var a = m.vert(M.add(pp, M.mul(side, -wd)), nrm, col, along, 0.25, t * 0.2);
+        var b = m.vert(M.add(pp, M.mul(side, wd)), nrm, col, along, 0.75, t * 0.2);
+        if (prev) m.quad(prev[0], prev[1], a, b);
+        prev = [a, b];
+      }
+    }
+    return m.build();
+  }
+
   function makeDisc() {
     var m = new MeshB(), n = 16, c = m.vert([0, 0, 0], [0, 0, -1], [1, 1, 1], 1, 0.5, 0.5), ring = [], i;
     for (i = 0; i <= n; i++) {
@@ -363,6 +392,7 @@
     this.leaf = makeLeaf(rnd);
     this.basket = makeBasket();
     this.disc = makeDisc();
+    this.sheaf = makeSheaf(rnd);
     this.model = M.m4();
     // particles
     this.MAXP = 700;
@@ -422,6 +452,11 @@
     } else {
       this._draw(this.leaf.mesh, 1, e, 1, bend ? [bend[0], bend[1], LEAF_LEN] : null);
     }
+  };
+  // amount 0..1 = how full the mouth is
+  Kit.prototype.drawSheaf = function (pos, q, amount) {
+    M.m4trs(this.model, pos, q, null);
+    this._draw(this.sheaf, 1, amount >= 0.999 ? -1 : 1 - amount, 1, null);
   };
   Kit.prototype.drawBasket = function (pos, yaw) {
     M.m4trs(this.model, pos, M.qEuler(0, yaw, 0), null);
