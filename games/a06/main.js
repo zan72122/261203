@@ -79,7 +79,12 @@
     if (ph) { pt.mode = 'pet'; pt.pig = ph.pig; pt.last = ph.local; if (ph.pig.state === 'hay') W.otherTouch = prevOther; return; }
     // the hay pile?
     var hh = A.Hay.hit(ray);
-    if (hh) { W.otherTouch = prevOther; W.hayTap(hh[0]); return; }
+    if (hh) {
+      // (the touched spot rustles and a few stalks fly up, whether or not anybody is free to go in)
+      A.Hay.puff(hh[0], A.Hay.heightAt(hh[0], hh[1]) + 0.03, hh[1], 4, 0.6);
+      A.Audio.hay(0.2, U.clamp(hh[0] * 1.6, -1, 1), 0.6);
+      W.otherTouch = prevOther; W.hayTap(hh[0]); return;
+    }
     // tunnel?
     var th = floorHit(ray, T.h * 0.5);
     var tl = th ? T.local(th[0], th[2]) : null;
