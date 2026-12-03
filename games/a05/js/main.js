@@ -108,9 +108,9 @@ window.A05.boot = function () {
   function updateCamera(dt) {
     var c = debugCam || cam;
     if (!debugCam) {
-      var k = 1 - Math.exp(-dt * 2.2);
+      var k = 1 - Math.exp(-dt * (cam.kAt || 2.2));
       cam.at = M.mix(cam.at, cam.tAt, k);
-      cam.fov = M.lerp(cam.fov, cam.tFov, 1 - Math.exp(-dt * 1.8));
+      cam.fov = M.lerp(cam.fov, cam.tFov, 1 - Math.exp(-dt * (cam.kFov || 1.8)));
     }
     var aspect = canvas.width / canvas.height;
     cam.aspect = aspect;
@@ -225,7 +225,13 @@ window.A05.boot = function () {
     tunnelFrom: null, tunnelTo: null,
     earAim: { L: 0, R: 0 }, earBack: 0.12, earT: 0,
     gameT: 0, autoDigAt: qs.dig ? parseFloat(qs.dig) : 24, lastTouchT: -99, happyT: 0, nextBinky: false,
-    yOff: 0, sink: 0, dirt: 0, excite: 0, hintT: 0, hintDone: false
+    yOff: 0, sink: 0, dirt: 0, excite: 0, hintT: 0, hintDone: false,
+    // binky show / bunny flop
+    bk: null, binkyN: 0, seenBinky: false, lastShowT: -99, fedSinceShow: 0, introHop: false,
+    autoBinkyAt: qs.binky ? parseFloat(qs.binky) : 9, melt: 0,
+    flopSide: 1, flopFrom: '', flopIdle: 0, flopDue: false, flopAt: 0, seenFlop: false, lastFlopT: -99, twitchT: 3,
+    // nest material: how full the mouth is with grass (0..1), how many trips so far
+    carry: 0, nestTrips: 0, nestPicks: 0, nestDue: false, nestAt: 0
   };
 
   function setState(s, sub) { B.state = s; B.t = 0; B.sub = sub || ''; B.subT = 0; }
@@ -325,8 +331,10 @@ window.A05.boot = function () {
 
   function happyBurst(big) {
     B.happyT = 1.6; rabbit.ctl.earFlick = 1;
-    if (big) B.nextBinky = true;
+    if (big) wantBinky(typeof big === 'number' ? big : 3);
   }
+  // joy is queued here and bursts out the next time the rabbit has nothing else to do
+  function wantBinky(n) { B.nextBinky = true; B.binkyN = Math.max(B.binkyN || 0, n); }
 
   // ------------------------------------------------------------------ states
   function idleUpdate(dt) {
@@ -334,9 +342,24 @@ window.A05.boot = function () {
     // food shows up -> go for it
     var f = pickFood();
     if (f) { B.food = f; setState('eat', 'approach'); return; }
-    if (B.nextBinky && !B.hop) { B.nextBinky = false; setState('binky'); return; }
+    B.biteJoy = false;
+    if (B.tunnelWant) { var tw = B.tunnelWant; B.tunnelWant = null; if (B.gameT - B.tunnelWantT < 8) { startTunnel(tw); return; } }
+    if (B.nextBinky && !B.hop && !(B.swallowT > 0.3)) { var why = B.afterDig ? 'dig' : 'joy'; B.afterDig = false; startBinky(B.binkyN || 3, why); return; }
     if (B.interest) { setState('investigate'); return; }
     if (!B.digDone && B.gameT > B.autoDigAt && !pointer.down) { startDig(); return; }
+    var untouched = !pointer.down && B.gameT - B.lastTouchT > 1.2;
+    // nobody has made it happy yet: out on the lawn in the sun it cannot hold the joy in anyway
+    if (!B.seenBinky && B.gameT > B.autoBinkyAt && untouched && !B.hop) { startBinky(3, 'auto'); return; }
+    // ... and before that, a few ordinary little hops, so the difference is plain to see
+    if (!B.introHop && !B.seenBinky && B.gameT > B.autoBinkyAt - 4.6 && B.gameT < B.autoBinkyAt - 2 && untouched) {
+      B.introHop = true; B.act = 'wander'; B.actT = 0; B.actDur = 3.6;
+      B.wanderP = clampToField([HOME[0] + 26, 0, HOME[2] - 15]);
+    }
+    // worn out and content after the big show: over it goes, onto its side
+    // (not when the burrow is about to be dug: the flop needs its own quiet moment)
+    if (B.flopDue && B.gameT > B.flopAt && untouched && !B.hop && B.gameT - B.lastTouchT > 2.5 && (B.digDone || B.gameT < B.autoDigAt - 5.5)) { B.flopDue = false; startFlop('auto'); return; }
+    // the burrow is new: straight after the celebration it starts to furnish it
+    if (B.nestDue && B.digDone && B.gameT > B.nestAt && untouched && !B.hop) { B.nestDue = false; startNest(); return; }
 
     B.actT += dt;
     if (B.actT > B.actDur) {
@@ -344,8 +367,21 @@ window.A05.boot = function () {
       var r = Math.random();
       var calm = B.gameT - B.lastTouchT > 8;
       // now and then it remembers its burrow and pops through on its own
-      if (B.digDone && calm && B.gameT - (B.lastTunnelT || 0) > 38 && Math.random() < 0.3) {
-        startTunnel(Math.random() < 0.6 ? HOLE_A : HOLE_B);
+      // (the first such trip comes sooner, and most trips it takes bedding along: a whole mouthful of grass)
+      var gap = B.nestTrips ? 38 : 22;
+      if (B.digDone && calm && !B.hop && B.gameT - (B.lastTunnelT || 0) > gap && B.gameT - B.lastFlopT > 6 && B.gameT - B.lastShowT > 5 && Math.random() < (B.nestTrips ? 0.3 : 0.6)) {
+        if (!B.nestTrips || Math.random() < 0.65) startNest();
+        else startTunnel(Math.random() < 0.6 ? HOLE_A : HOLE_B);
+        return;
+      }
+      // left in peace: a burst of joy out of nowhere, or a sudden flop in the sun
+      var settled = B.gameT - (B.lastTunnelT || 0) > 16;      // not straight after a trip through the burrow
+      if (calm && settled && !B.hop && B.seenBinky && B.gameT - B.lastShowT > 26 && B.gameT - B.lastFlopT > 8 && Math.random() < 0.22) {
+        startBinky(Math.random() < 0.5 ? 1 : 2, 'whim');
+        return;
+      }
+      if (calm && settled && !B.hop && B.seenFlop && B.gameT - B.lastFlopT > 34 && B.gameT - B.lastShowT > 8 && Math.random() < 0.16) {
+        startFlop('auto');
         return;
       }
       if (r < 0.34) { B.act = 'look'; B.actDur = rnd(1.2, 3.2); B.lookP = Math.random() < 0.55 ? lookAtCamera() : [rabbit.pos[0] + rnd(-90, 90), rnd(0, 30), rabbit.pos[2] + rnd(-60, 90)]; }
@@ -431,6 +467,11 @@ window.A05.boot = function () {
     if (!f || f.state === 'gone' || (f.state !== 'held' && f.state !== 'ground' && f.state !== 'mouth' && f.state !== 'fall' && f.state !== 'toss')) {
       B.food = pickFood();
       if (!B.food) { c.chew = 0; c.jawOpen = 0; c.lean = [0, 0, 0]; c.down = 0; c.stand = 0; setState('idle'); B.actT = 0; B.act = 'look'; B.actDur = 1.4; B.lookP = lookAtCamera(); }
+      else if (B.biteJoy && !B.hop) {
+        // more greens are waiting, but that one was too good: a single leap of joy first, then on to the next
+        B.biteJoy = false; B.food = null; c.chew = 0; c.jawOpen = 0; c.lean = [0, 0, 0]; c.down = 0; c.stand = 0;
+        startBinky(1, 'bite');
+      }
       else setSub('approach');
       return;
     }
@@ -476,7 +517,8 @@ window.A05.boot = function () {
       if (f.eaten >= 0.995) {
         f.state = 'gone'; B.fedCount++; B.everFed = true;
         c.chew = 1; B.food = null; B.swallowT = 0.9;
-        happyBurst(B.fedCount % 2 === 1);
+        B.fedSinceShow++; B.biteJoy = true;
+        happyBurst(Math.min(5, 2 + B.fedSinceShow + (B.fedCount % 2)));
         Snd.happy();
       }
       return;
@@ -564,12 +606,14 @@ window.A05.boot = function () {
     c.look = lookAtCamera(); c.lookW = 1 - 0.7 * B.bliss;
     c.noseRate = M.lerp(3.5, 1.2, B.bliss);
     B.earBack = 0.2 + 0.78 * M.smooth(0.0, 0.3, B.bliss); earsAlert(null);
+    // melted flat and the hand still stroking: all at once it throws itself over onto its side
+    if (B.petting && B.bliss >= 0.97 && B.melt > 0.34 && B.t > 1.0 && !B.hop) { startFlop('pet'); return; }
     if (!B.petting) {
       B.petIdle += dt;
-      if (B.petIdle > 1.8) B.bliss = Math.max(0, B.bliss - dt * 0.35);
-      if (B.petIdle > 2.2 && B.bliss < 0.08) {
-        B.bliss = 0; setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.6; B.lookP = lookAtCamera();
-        if (B.petTotal > 2.5) happyBurst(false);
+      if (B.petIdle > 1.2) B.bliss = Math.max(0, B.bliss - dt * 0.55);
+      if (B.petIdle > 1.5 && B.bliss < 0.08) {
+        B.bliss = 0; B.melt = 0; setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.6; B.lookP = lookAtCamera();
+        if (B.petTotal > 0.8) happyBurst(2); else if (B.petTotal > 0.25) happyBurst(false);
         B.petTotal = 0;
       }
       var f = pickFood();
@@ -577,33 +621,198 @@ window.A05.boot = function () {
     }
   }
 
-  function binkyUpdate(dt) {
+  // ---- binky: the joy leap. A rabbit that is happy suddenly jumps high and twists body and head in mid-air.
+  // Here it comes as a little show of several leaps in a row; each one is far higher than any travelling hop.
+  var STAGE = { x0: -3, x1: 46, z0: 3, z1: 34, cx: 19, cz: 20 };
+  var G_AIR = 600;      // a touch less than real gravity, so the twist can be seen
+  function startBinky(n, why) {
+    var bite = why === 'bite';       // a quick single leap between two mouthfuls; the full show stays queued
+    if (!bite) { B.nextBinky = false; B.binkyN = 0; B.fedSinceShow = 0; }
+    B.seenBinky = true; B.lastShowT = B.gameT; B.biteJoy = false;
+    B.interest = null; B.bliss = 0; B.melt = 0;
+    var hTop = n > 1 ? 50 : (bite ? 40 : 44);
+    B.bk = { n: n, i: 0, why: why || '', side: 0, hMax: hTop, L: null, sign: Math.random() < 0.5 ? -1 : 1 };
+    setState('binky', 'ready');
+    earsAlert(null);
+  }
+  function leapPlan(i, n) {
+    var bk = B.bk, px = rabbit.pos[0], pz = rabbit.pos[2], last = i === n - 1;
+    var h = n > 1 ? M.lerp(37, bk.hMax, i / (n - 1)) : bk.hMax;
+    // off in a far corner: come bounding back to the middle. Otherwise zig-zag across in front of the child.
+    var ox = STAGE.cx - px, oz = STAGE.cz - pz, od = Math.sqrt(ox * ox + oz * oz), dx, dz;
+    var len = last && n > 1 ? rnd(9, 15) : rnd(23, 30);
+    if (bk.why === 'bite') len = rnd(6, 12);        // between mouthfuls: straight up, more or less on the spot
+    if (od > 36) { dx = ox / od; dz = oz / od; len = Math.min(34, od * 0.6); }
+    else {
+      bk.side = bk.side ? -bk.side : (px > STAGE.cx ? -1 : 1);
+      dx = bk.side; dz = rnd(-0.3, 0.3) + (STAGE.cz - pz) * 0.025;
+      var dl = Math.sqrt(dx * dx + dz * dz); dx /= dl; dz /= dl;
+    }
+    var tp = clampToField([M.clamp(px + dx * len, STAGE.x0, STAGE.x1), 0, M.clamp(pz + dz * len, STAGE.z0, STAGE.z1)]);
+    bk.sign = -bk.sign;
+    // it comes down facing somewhere else; a real binky turns up to about half a circle
+    var spin = bk.sign * rnd(1.7, 2.8);
+    if (last) {
+      var camYaw = Math.atan2(env.camPos[0] - tp[0], env.camPos[2] - tp[2]);
+      spin = M.angDiff(rabbit.yaw, camYaw + bk.sign * rnd(0.35, 0.7));
+    }
+    return {
+      x0: px, z0: pz, x1: tp[0], z1: tp[2], h: h, Ta: 2 * Math.sqrt(2 * h / G_AIR),
+      yaw0: rabbit.yaw, spin: spin, dir: bk.sign, kind: last && n > 1 ? 2 : (i % 2), amp: last ? 1 : 0.9, last: last
+    };
+  }
+  function bump(u, a, b, c2, d) { return M.smooth(a, b, u) * (1 - M.smooth(c2, d, u)); }
+  function twistAt(L, u) {
+    var s = L.dir * L.amp;
+    if (L.kind === 0) return s * bump(u, 0.07, 0.28, 0.62, 0.88);                         // one long wring
+    if (L.kind === 1) return s * Math.sin(2 * Math.PI * M.sat((u - 0.07) / 0.86));          // this way, then that way
+    return s * Math.sin(3 * Math.PI * M.sat((u - 0.05) / 0.90));                           // the big one: three wriggles
+  }
+  function grassBits(p, n, pow, vx, vz) {
+    var gy = scene.height(p[0], p[2]);
+    for (var i = 0; i < n; i++) {
+      var g = rnd(0.7, 1.25);
+      kit.spawn([p[0] + rnd(-5, 5), gy + rnd(0.5, 2.5), p[2] + rnd(-5, 5)],
+        [rnd(-90, 90) * pow + (vx || 0), rnd(90, 300) * pow, rnd(-90, 90) * pow + (vz || 0)],
+        rnd(0.26, 0.6), [0.10 * g, 0.33 * g, 0.04 * g], 1.5, 1);
+    }
+  }
+  function takeoff() {
+    var L = B.bk.L, dxl = L.x1 - L.x0, dzl = L.z1 - L.z0;
+    Snd.boing(B.bk.i);
+    grassBits(rabbit.pos, 14, 0.85, -dxl * 2.2, -dzl * 2.2);
+  }
+  function endBinkyPose() {
     var c = rabbit.ctl;
-    c.stand = 0; c.down = 0; c.groom = 0; c.chew = 0; c.lean = [0, 0, 0];
+    c.leap = -1; c.bTwist = 0; c.bKick = 0; c.bFlick = 0; c.squash = 0; c.flat = 0; rabbit.roll = 0; B.yOff = 0;
+  }
+  function binkyUpdate(dt) {
+    var c = rabbit.ctl, bk = B.bk, L = bk.L, u;
+    c.stand = 0; c.down = 0; c.groom = 0; c.chew = 0; c.lean = [0, 0, 0]; c.jawOpen = 0; c.lid = 0;
     B.subT += dt;
-    if (B.sub === '') {
-      // wind-up crouch, then a leap with a mid-air twist
-      c.flat = 0.25;
-      if (B.subT > 0.22 && !B.hop) {
-        c.flat = 0;
-        var a = rabbit.yaw + rnd(-0.6, 0.6);
-        var p = clampToField([M.clamp(rabbit.pos[0] + Math.sin(a) * 22, -2, 40), 0, M.clamp(rabbit.pos[2] + Math.cos(a) * 22, -6, 38)]);
-        startHop(p[0], p[2], { h: 18, T: 0.6, amt: 1, binky: true, spin: (Math.random() < 0.5 ? -1 : 1) * rnd(1.6, 2.6), yaw: rabbit.yaw });
-        Snd.whee();
-        setSub('air');
-      }
+    if (B.sub === 'ready') {
+      // a held breath: ears up, eyes on the child, the hindquarters wind up with a wiggle
+      u = B.subT / (bk.why === 'bite' ? 0.36 : 0.6);
+      var wd = M.smooth(0.3, 1.0, u);
+      c.look = lookAtCamera(); c.lookW = 1 - 0.6 * wd; c.noseRate = 10;
+      c.flat = 0.32 * wd; c.leap = 0.13 * wd; c.squash = -0.6 * wd;
+      B.earBack = 0.02 + 0.55 * M.smooth(0.55, 1.0, u);
+      rabbit.roll = Math.sin(B.subT * 34) * 0.07 * bump(u, 0.25, 0.5, 0.85, 1.0);
+      c.tailUp = Math.sin(B.subT * 44) > 0 ? 0.9 : 0.2;
+      if (B.subT < dt * 1.5) { c.earFlick = 1; Snd.alert(); }
+      if (u >= 1) { rabbit.roll = 0; bk.L = leapPlan(0, bk.n); takeoff(); setSub('air'); }
     } else if (B.sub === 'air') {
-      if (!B.hop) {
+      u = B.subT / L.Ta;
+      if (u >= 1) {
+        // touch-down
+        rabbit.pos[0] = L.x1; rabbit.pos[2] = L.z1; B.yOff = 0; rabbit.yaw = L.yaw0 + L.spin;
+        c.bTwist = 0; c.bKick = 0; c.bFlick = 0; c.squash = -1; c.leap = 0.84;
+        Snd.thump(1); Snd.hopNote(bk.i, L.last);
+        grassBits(rabbit.pos, L.last ? 22 : 15, 1.0, 0, 0);
+        bk.i++;
         setSub('land');
+      } else {
+        rabbit.pos[0] = M.lerp(L.x0, L.x1, u); rabbit.pos[2] = M.lerp(L.z0, L.z1, u);
+        B.yOff = L.h * 4 * u * (1 - u);
+        rabbit.yaw = L.yaw0 + L.spin * M.ease(M.sat((u - 0.05) / 0.84));
+        c.leap = 0.16 + 0.68 * u;
+        c.bTwist = twistAt(L, u);
+        // the head leads the body round, with a quick shake at the very top
+        c.bFlick = twistAt(L, Math.min(1, u + 0.07)) + (L.kind === 0 ? 0.45 * Math.sin(u * 46) * bump(u, 0.34, 0.44, 0.60, 0.70) : 0);
+        c.bKick = bump(u, 0.14, 0.34, 0.66, 0.88);
+        c.squash = u < 0.13 ? 0.9 : (u > 0.9 ? -0.4 : 0);
+        c.tailUp = 1; c.lookW = 0; c.flat = 0; c.noseRate = 6;
+        // ears: pinned back by the rush upwards, floating up and apart while it falls
+        B.earBack = M.lerp(0.46, -0.04, M.smooth(0.36, 0.62, u)); B.earSpread = 0.55 * M.smooth(0.4, 0.7, u);
+        c.earFlick = Math.max(c.earFlick, 0.7 * bump(u, 0.25, 0.4, 0.6, 0.8));
+        if (!L.swish && u > 0.3) { L.swish = true; Snd.twirl(L.kind); }
+      }
+    } else if (B.sub === 'land') {
+      var lastOne = bk.i >= bk.n || (bk.i >= 1 && !!pickFood()) || !!B.tunnelWant;
+      var Tl = lastOne ? 0.30 : 0.15;
+      u = B.subT / Tl;
+      c.leap = lastOne ? 0.84 + 0.16 * M.ease(u) : 0.84 + 0.07 * M.sat(u);
+      c.squash = lastOne ? -1 + M.sat(u * 1.6) : -1;
+      c.tailUp = 0.6; B.earBack = 0.25;
+      if (u >= 1) {
+        if (lastOne) { endBinkyPose(); setSub('cheer'); Snd.yay(); c.earFlick = 1; B.happyT = 1.0; }
+        else { bk.L = leapPlan(bk.i, bk.n); takeoff(); setSub('air'); }
       }
     } else {
-      if (B.subT > 0.12 && !B.hop && !B.did2) {
-        B.did2 = true;
-        var a2 = rabbit.yaw;
-        var p2 = clampToField([rabbit.pos[0] + Math.sin(a2) * 12, 0, rabbit.pos[2] + Math.cos(a2) * 12]);
-        startHop(p2[0], p2[2], { h: 6, T: 0.34 });
+      // landed: half up on its haunches, bright-eyed, looking straight at the child
+      endBinkyPose();
+      c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 10;
+      c.stand = B.subT > 0.12 && B.subT < 0.75 ? 0.42 : 0;
+      B.earBack = 0.02;
+      if (B.subT > (bk.why === 'bite' ? 0.3 : 1.05)) {
+        if (bk.why === 'dig') { B.nestDue = true; B.nestAt = B.gameT + 1.0; }             // a new burrow wants bedding
+        else if (bk.n > 1 && !B.seenFlop && !B.flopDue) { B.flopDue = true; B.flopAt = B.gameT + 1.5; }   // worn out and content
+        B.lastShowT = B.gameT;
+        setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.4; B.lookP = lookAtCamera();
       }
-      if (B.subT > 0.7 && !B.hop) { B.did2 = false; setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.5; B.lookP = lookAtCamera(); }
+    }
+  }
+
+  // ---- bunny flop: a rabbit that feels completely safe suddenly throws itself over onto its side and lies there.
+  function startFlop(from) {
+    // show the white belly to the child: pick the flank, and swivel a little towards side-on while going over
+    var camYaw = Math.atan2(env.camPos[0] - rabbit.pos[0], env.camPos[2] - rabbit.pos[2]);
+    var dL = M.angDiff(rabbit.yaw, camYaw - Math.PI / 2), dR = M.angDiff(rabbit.yaw, camYaw + Math.PI / 2);
+    // (a little head-towards-the-child looks best: aim 0.35 rad short of true side-on)
+    if (Math.abs(dL) <= Math.abs(dR)) { B.flopSide = 1; B.flopYaw = rabbit.yaw + M.clamp(dL + 0.35, -1.1, 1.1); }
+    else { B.flopSide = -1; B.flopYaw = rabbit.yaw + M.clamp(dR - 0.35, -1.1, 1.1); }
+    B.flopFrom = from; B.flopIdle = 0; B.seenFlop = true; B.lastFlopT = B.gameT; B.flopDue = false;
+    B.interest = null; B.twitchT = rnd(1.6, 2.6); B.flopThud = false;
+    setState('flop', 'in');
+    earsAlert(null);
+  }
+  function flopUpdate(dt) {
+    var c = rabbit.ctl, sd = B.flopSide;
+    c.stand = 0; c.groom = 0; c.down = 0; c.chew = 0; c.lean = [0, 0, 0]; c.jawOpen = 0; c.flat = 0;
+    B.subT += dt; B.lastFlopT = B.gameT;
+    B.bliss = Math.max(0, B.bliss - dt * 2.5);
+    var food = pickFood();
+    if (B.sub === 'in') {
+      // a tiny lean the other way, then the whole rabbit tips over with a thump
+      var go = B.subT > 0.20;
+      c.flop = go ? sd : -sd * 0.09;
+      c.look = lookAtCamera(); c.lookW = go ? 0 : 0.6; c.noseRate = 3;
+      rabbit.yaw = M.damp(rabbit.yaw, B.flopYaw, go ? 7 : 2, dt);
+      B.earBack = 0.35; c.lid = 0.15;
+      if (go && !B.flopThud && B.subT > 0.36) {
+        B.flopThud = true; Snd.flop();
+        grassBits(rabbit.boneWorld('spine', [0, 6, 2]), 12, 0.7, 0, 0);
+        c.earFlick = 1;
+      }
+      c.footTwitch = go && B.subT < 0.75 ? 1 : 0;      // the legs kick once as it lands
+      if (B.subT > 1.0) { setSub('lie'); B.flopIdle = 0; }
+    } else if (B.sub === 'lie') {
+      c.flop = sd; c.lookW = 0; c.look = null;
+      // out like a light: slow deep breaths, eyes shut, nose barely moving, now and then a dreaming foot
+      c.lid = 0.92 * M.smooth(0.2, 1.4, B.subT); c.breath = 0.55; c.breathAmp = 2.8; c.noseRate = 1.3;
+      B.earBack = 0.40; B.earSpread = 0.45;
+      B.twitchT -= dt;
+      c.footTwitch = (B.twitchT < 0.38 && B.twitchT > 0) ? 1 : 0;
+      if (B.twitchT < -0.2) B.twitchT = rnd(2.2, 4.2);
+      if (B.petting) { B.flopIdle = 0; if (Math.random() < dt * 8) Snd.purr(); }
+      else B.flopIdle += dt;
+      if (B.subT > 0.9 && Math.random() < dt * 0.28) Snd.sigh();
+      var stay = B.flopFrom === 'pet' ? 3.4 : 4.4;
+      var mustDig = !B.digDone && B.gameT > B.autoDigAt + 8;
+      if (B.flopIdle > stay || (food && B.subT > 0.8 && !B.petting) || mustDig || B.tunnelWant || B.subT > 40) { setSub('up'); Snd.rustle(0.8); }
+    } else {
+      // roll back onto the feet, shake the grass out of the coat
+      c.flop = 0; c.breath = 1; c.breathAmp = 1; c.footTwitch = 0;
+      c.look = lookAtCamera(); c.lookW = M.sat(B.subT / 0.5); c.noseRate = 6;
+      B.earBack = 0.1;
+      var sh = B.subT > 0.42 && B.subT < 0.95;
+      c.shake = sh ? 0.8 : 0; c.fluff = B.subT > 0.3 && B.subT < 1.0 ? 0.8 : 0; c.lid = sh ? 0.7 : 0;
+      if (sh && !B.flopShook) { B.flopShook = true; Snd.shake(); }
+      if (B.subT > 1.2) {
+        c.shake = 0; c.fluff = 0; c.lid = 0; B.flopShook = false; B.petting = false; B.petTotal = 0; B.melt = 0;
+        if (B.flopFrom === 'pet' && !food && !B.tunnelWant) wantBinky(2);
+        setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.2; B.lookP = lookAtCamera();
+      }
     }
   }
 
@@ -756,15 +965,57 @@ window.A05.boot = function () {
       B.dirt = Math.max(0, B.dirt - dt * 1.5);
       if (B.subT > 1.05) {
         c.shake = 0; c.fluff = 0; c.lid = 0;
-        if (first) { B.digDone = true; B.digging = false; B.nextBinky = true; B.lastTunnelT = B.gameT; Snd.fanfare(); }
+        if (first) { B.digDone = true; B.digging = false; wantBinky(3); B.afterDig = true; B.lastTunnelT = B.gameT; Snd.fanfare(); }
         setState('idle'); B.act = 'look'; B.actT = 0; B.actDur = 1.2; B.lookP = lookAtCamera();
       }
+    }
+  }
+
+  // ---- nest material: a rabbit furnishing its burrow tears off grass until its mouth is stuffed full
+  // (blades sticking out on both sides like a huge moustache) and carries the lot down the hole.
+  function startNest() {
+    B.carry = 0; B.nestPicks = 0; B.nestTrips++; B.lastTunnelT = B.gameT; B.interest = null; B.nestDue = false;
+    setState('nest', 'pick');
+    earsAlert(null);
+  }
+  function dropCarry() {
+    if (B.carry <= 0.01) { B.carry = 0; return; }
+    if (rabbit.visible) grassBits(rabbit.mouthWorld(), Math.round(10 * B.carry), 0.35, 0, 0);
+    B.carry = 0;
+  }
+  function nestUpdate(dt) {
+    var c = rabbit.ctl;
+    c.stand = 0; c.groom = 0; c.chew = 0; c.lean = [0, 0, 0];
+    B.subT += dt; B.earBack = 0.08;
+    var f = pickFood();
+    if (f) { dropCarry(); B.food = f; setState('eat', 'approach'); return; }
+    if (B.sub === 'pick') {
+      // nose down into the lawn ... a tug ... and up comes another tuft
+      var T = 0.82, k = Math.floor(B.subT / T), ph = B.subT / T - k;
+      c.down = ph < 0.62 ? 1 : 0.45; c.lookW = 0; c.noseRate = 8;
+      if (ph < 0.5 && Math.random() < dt * 6) Snd.sniff();
+      if (ph >= 0.62 && B.nestPicks <= k && B.nestPicks < 3) {
+        B.nestPicks = k + 1;
+        B.carry = Math.min(1, B.nestPicks / 3);
+        Snd.rip(); grassBits(rabbit.mouthWorld(), 5, 0.4, 0, 0);
+        c.earFlick = 0.6;
+      }
+      if (B.subT >= 3 * T - 0.03) { B.carry = 1; setSub('show'); }
+    } else if (B.sub === 'show') {
+      // head up, cheeks bulging, a look at the child: "see how much I've got"
+      c.down = 0; c.look = lookAtCamera(); c.lookW = 1; c.noseRate = 9;
+      var camYaw = Math.atan2(env.camPos[0] * 0.5 - rabbit.pos[0], env.camPos[2] - rabbit.pos[2]);
+      if (B.subT < 0.5 && Math.abs(M.angDiff(rabbit.yaw, camYaw)) > 0.9) faceYaw(camYaw, 0.6);
+      if (B.subT > 1.25 && !B.hop) startTunnel(HOLE_B);
     }
   }
 
   // later trips through the burrow
   function startTunnel(from) {
     if (!B.digDone || B.state === 'tunnel' || B.state === 'emerge' || B.state === 'dig') return;
+    // in mid-leap or flat on its side: it lands / gets up first, then goes
+    if (B.state === 'binky' || B.state === 'flop') { B.tunnelWant = from; B.tunnelWantT = B.gameT; return; }
+    B.tunnelWant = null; rabbit.ctl.down = 0;
     B.tunnelFrom = from; B.tunnelTo = (from === HOLE_A) ? HOLE_B : HOLE_A; B.lastTunnelT = B.gameT;
     setState('tunnel', 'go');
   }
@@ -785,7 +1036,7 @@ window.A05.boot = function () {
       rabbit.pos[0] = sp[0] - side * 13 * ue;
       B.pitchT = 1.35 * ue; B.sink = -30 * ue;
       if (Math.random() < dt * 25) kit.spawn([h[0] + rnd(-5, 5), 1, h[1] + rnd(-5, 5)], [side * rnd(20, 120), rnd(60, 190), rnd(-60, 60)], rnd(0.3, 0.7), [0.16, 0.105, 0.06], 1.5, 0);
-      if (u >= 1) { rabbit.visible = false; c.kick = 0; c.dig = 0; setSub('under'); }
+      if (u >= 1) { rabbit.visible = false; c.kick = 0; c.dig = 0; B.carry = 0; setSub('under'); }   // the bedding stays below
     } else if (B.sub === 'under') {
       if (B.subT > 0.8) beginEmerge(B.tunnelTo, false);
     }
@@ -847,7 +1098,8 @@ window.A05.boot = function () {
       B.hintDone = true;
     } else if (hit && B.state !== 'dig' && B.state !== 'tunnel' && B.state !== 'emerge' && B.state !== 'binky') {
       pointer.mode = 'pet'; pointer.lastHit = hit.p;
-      if (B.state !== 'eat' || !B.food || B.food.state !== 'mouth') { setState('pet'); }
+      if (B.state === 'flop') { /* stays on its side, enjoying it */ }
+      else if (B.state !== 'eat' || !B.food || B.food.state !== 'mouth') { if (B.state !== 'pet') B.melt = 0; setState('pet'); }
       B.petting = true; B.petIdle = 0; B.petTotal = B.petTotal || 0;
     } else {
       pointer.mode = 'ground';
@@ -872,8 +1124,11 @@ window.A05.boot = function () {
             // newest stroke in slot 0; older ones fade behind it
             strokes[2] = strokes[1]; strokes[1] = strokes[0];
             strokes[0] = { p: hit.p, d: M.mul(sv, 1 / sl), s: Math.min(1, 0.5 + sl * 0.2) };
-            B.bliss = Math.min(1, B.bliss + sl * 0.012);
-            B.petTotal += sl * 0.02;
+            if (B.state === 'pet' || B.state === 'eat' || B.state === 'flop') {
+              if (B.bliss >= 0.97) B.melt += sl * 0.012;
+              B.bliss = Math.min(1, B.bliss + sl * 0.012);
+              B.petTotal += sl * 0.02;
+            }
             Snd.stroke(Math.min(1, sl * 0.25));
             pointer.lastHit = hit.p;
           }
@@ -1024,13 +1279,17 @@ window.A05.boot = function () {
     if (B.pause > 0) B.pause -= dt;
     var c = rabbit.ctl;
     c.dig = 0; c.digRate = 0; c.lid = 0; c.jawOpen = 0; c.earFlick = Math.max(0, c.earFlick - dt * 2.2);
-    if (B.state !== 'binky') { /* flat is driven below */ }
+    if (B.state !== 'flop') { c.flop = 0; c.breath = 1; c.breathAmp = 1; c.footTwitch = 0; }
+    if (B.state !== 'binky' && c.leap >= 0) endBinkyPose();
+    cam.kAt = 0; cam.kFov = 0; B.earSpread = 0;
     switch (B.state) {
       case 'idle': idleUpdate(dt); break;
       case 'investigate': investigateUpdate(dt); break;
       case 'eat': eatUpdate(dt); break;
       case 'pet': petUpdate(dt); break;
       case 'binky': binkyUpdate(dt); break;
+      case 'flop': flopUpdate(dt); break;
+      case 'nest': nestUpdate(dt); break;
       case 'dig': digUpdate(dt); break;
       case 'emerge': emergeUpdate(dt); break;
       case 'tunnel': tunnelUpdate(dt); break;
@@ -1042,8 +1301,13 @@ window.A05.boot = function () {
       B.bliss = 0; B.petting = false; startDig();
     }
     if (B.swallowT > 0) { B.swallowT -= dt; if (B.state === 'idle') c.chew = 1; }
+    if (B.carry > 0.01) {
+      if (B.state !== 'nest' && B.state !== 'tunnel') dropCarry();     // stroked, startled, fed: it lets the grass fall
+      else c.jawOpen = Math.max(c.jawOpen, 0.3);
+    }
     // bliss drives the pancake, the ears and the eyelids
-    if (B.state === 'pet' || B.bliss > 0.01) {
+    if (B.state === 'flop' || B.state === 'binky') { /* these two own the pose */ }
+    else if (B.state === 'pet' || B.bliss > 0.01) {
       if (B.state !== 'pet') B.bliss = Math.max(0, B.bliss - dt * 0.5);
       c.flat = M.smooth(0.25, 0.95, B.bliss);
       c.lid = Math.max(c.lid, 0.85 * M.smooth(0.3, 1.0, B.bliss));
@@ -1051,7 +1315,7 @@ window.A05.boot = function () {
     } else if (B.state !== 'binky') c.flat = 0;
     // happy wiggle after a treat
     if (B.happyT > 0) { B.happyT -= dt; c.noseRate = 9; c.tailUp = Math.sin(B.gameT * 30) > 0 ? 0.6 : 0.1; }
-    else if (!B.hop && B.state !== 'dig' && B.state !== 'tunnel') c.tailUp = 0;
+    else if (!B.hop && B.state !== 'dig' && B.state !== 'tunnel' && B.state !== 'binky') c.tailUp = 0;
 
     updateHop(dt);
     c.dirt = B.dirt;
@@ -1061,7 +1325,8 @@ window.A05.boot = function () {
     c.earL.sw = B.earAim.L; c.earR.sw = B.earAim.R;
     var back = B.earBack + (B.hop ? 0.25 : 0);
     c.earL.back = back; c.earR.back = back;
-    c.earL.spread = 0.25 * B.bliss; c.earR.spread = 0.25 * B.bliss;
+    var spread = Math.max(0.25 * B.bliss, B.earSpread || 0);
+    c.earL.spread = spread; c.earR.spread = spread;
 
     // root height / pitch
     if (B.state !== 'dig' && B.state !== 'tunnel' && B.state !== 'emerge') { B.pitchT = 0; B.sink = M.damp(B.sink, 0, 10, dt); }
@@ -1098,17 +1363,37 @@ window.A05.boot = function () {
     } else if (B.state === 'tunnel') {
       var th = B.sub === 'under' ? B.tunnelTo : B.tunnelFrom;
       focus = [th[0] * 0.8, 8, th[1] - 10]; fov = 36;
+      if (B.carry > 0.01 && B.sub === 'go') { focus = [M.lerp(rp[0], th[0], 0.5) * 0.8, 8, M.lerp(rp[2], th[1], 0.5) - 10]; cam.kAt = 5; cam.kFov = 4.5; }
     } else if (B.state === 'eat' && B.food && (B.food.state === 'mouth' || B.sub === 'handchew')) {
       var hp = headPos();
       focus = [hp[0] * 0.85, hp[1] - 2.5, hp[2] - 12]; fov = 25;
     } else if (B.state === 'pet') {
       focus = [rp[0] * 0.8, 7, rp[2] - 12]; fov = M.lerp(34, 26, B.bliss);
+    } else if (B.state === 'binky') {
+      // pull back so the lawn, the shadow and the top of the leap are all in the picture
+      var dC = M.dist(cam.eye, [rp[0], 12, rp[2]]);
+      // (the camera hardly follows the leap itself: the rabbit rises against a picture that stays put, lawn at the bottom)
+      focus = [rp[0] * 0.86, 5 + B.bk.hMax * 0.44 + B.yOff * 0.22, rp[2] - 6];
+      fov = M.clamp(2 * Math.atan((B.bk.hMax + 30) * 0.5 / dC) * 180 / Math.PI, 38, 52);
+      // ... but never so little that the paws and ears leave the top of the screen
+      var dHr = Math.hypot(rp[0] - cam.eye[0], rp[2] - cam.eye[2]), dHf = Math.hypot(focus[0] - cam.eye[0], focus[2] - cam.eye[2]);
+      var aTop = Math.atan2(B.yOff + 30 - cam.eye[1], dHr) - fov * 0.5 * Math.PI / 180 + 0.04;
+      focus[1] = Math.max(focus[1], cam.eye[1] + dHf * Math.tan(aTop));
+      cam.kAt = 5.5; cam.kFov = 5;
+    } else if (B.state === 'nest') {
+      var hpn = headPos();
+      focus = [hpn[0] * 0.85, hpn[1] - 3, hpn[2] - 12]; fov = B.sub === 'show' ? 25 : 28;
+      cam.kAt = 3; cam.kFov = 2.6;
+    } else if (B.state === 'flop') {
+      var sp2 = rabbit.boneWorld('spine', [0, 6, 2]);
+      focus = [sp2[0] * 0.85, 6, sp2[2] - 10]; fov = B.sub === 'lie' ? 27 : 31;
+      cam.kAt = 3.2; cam.kFov = 2.6;
     } else {
       focus = [(rp[0] - HOME[0]) * 0.3, 9, 10 + (rp[2] - HOME[2]) * 0.3];
       // after the dig, keep the hill in the picture when the rabbit is over there
       if (B.digDone && rp[2] < -5) { focus = [rp[0] * 0.5, 11, rp[2] * 0.5]; fov = 38; }
     }
-    focus[1] += B.yOff * 0.4;     // follow a high leap a little
+    if (B.state !== 'binky') focus[1] += B.yOff * 0.4;     // follow a hop a little
     cam.tAt = focus; cam.tFov = fov;
     updateCamera(dt);
 
@@ -1168,6 +1453,11 @@ window.A05.boot = function () {
       if (f.state === 'gone') return;
       kit.drawFood(f.type, f.origin, qFromZ(f.dir, f.roll), f.eaten, f.bend, f.scale);
     });
+    if (B.carry > 0.01 && rabbit.visible) {
+      var hx = M.norm(rabbit.boneDir('head', [1, 0, 0])), hy = M.norm(rabbit.boneDir('head', [0, 1, 0])), hz = M.norm(rabbit.boneDir('head', [0, 0, 1]));
+      var mp = M.add(rabbit.mouthWorld(), M.add(M.mul(hz, 0.45), M.mul(hy, -0.1)));
+      kit.drawSheaf(mp, quatFromBasis(hx, hy, hz), B.carry);
+    }
     kit.end();
     rabbit.draw(env);
     kit.drawParticles(env);
@@ -1246,8 +1536,9 @@ window.A05.boot = function () {
     if (qs.dt) dt = parseFloat(qs.dt);
     govern(raw);
     resize();
-    if (!qs.still) step(dt);
-    else { time += dt; rabbit.pos[1] = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]); rabbit.update(dt, time); updateCamera(dt); env.occ = rabbit.occ; env.time = time; }
+    if (window.__a05.hold) { updateCamera(dt); /* test hook: the game is frozen between sim() calls */ }
+    else if (!qs.still) step(dt);
+    else { time += dt; rabbit.pos[1] = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]) + (qs.lift ? parseFloat(qs.lift) : 0); rabbit.update(dt, time); updateCamera(dt); env.occ = rabbit.occ; env.time = time; }
     render();
     frames++; window.__frames = frames;
     if (frames === 2) { var ld = document.getElementById('load'); if (ld && ld.parentNode) ld.parentNode.removeChild(ld); }
@@ -1264,7 +1555,8 @@ window.A05.boot = function () {
     rabbit: rabbit, scene: scene, cam: cam, env: env, B: B, foods: foods, slots: slots, kit: kit, quality: quality,
     sim: function (sec, dt) { dt = dt || 1 / 30; for (var t = 0; t < sec; t += dt) step(dt); },
     down: onDown, move: onMove, up: onUp, project: project, slotHandle: slotHandle, startDig: startDig,
-    getFoods: function () { return foods; }, pointer: pointer,
+    getFoods: function () { return foods; }, pointer: pointer, hold: !!qs.hold, startBinky: startBinky, startFlop: startFlop, startNest: startNest,
+    setCam: function (a) { debugCam = a ? { eye: [a[0], a[1], a[2]], at: [a[3], a[4], a[5]], fov: a[6] || 36 } : null; },
     dbg: function () { var f = B.food; if (!f) return null; var bp = bitePoint(f), gy = scene.walkHeight(rabbit.pos[0], rabbit.pos[2]); return { bp: bp, m: rabbit.mouthWorld(), lean: rabbit.ctl.lean, down: rabbit.ctl.down, st: f.state, sub: B.sub, biteT: B.biteT, hop: !!B.hop, pause: B.pause, pos: rabbit.pos, yaw: rabbit.yaw, rc: reachFor(M.clamp(bp[1] - gy, 1.5, MAX_REACH_Y)), ry: bp[1] - gy }; }, beginEmerge: beginEmerge, HOLE_A: HOLE_A, HOLE_B: HOLE_B
   };
 };
