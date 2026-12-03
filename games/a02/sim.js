@@ -621,11 +621,11 @@
     stats.nestEvent = true;
     // the heap goes where there is most room
     let c = null, bs = -1;
-    for (const k of [[0.86, -0.50], [-0.80, -0.56]]) {
-      let sc = Math.min(1.3, Math.hypot(k[0] - H.x, k[1] - H.z) * 0.8 + 0.25);
+    for (const k of [[0.90, 0.20, 0.12], [-0.72, -0.28, 0]]) {   // (well forward, so that she carries them across in front of us)
+      let sc = Math.min(1.3, Math.hypot(k[0] - H.x, k[1] - H.z) * 0.8 + 0.25) + k[2];
       if (toy.on) sc = Math.min(sc, Math.hypot(k[0] - toy.pos[0], k[1] - toy.pos[2]));
       if (scent.on) sc = Math.min(sc, Math.hypot(k[0] - scent.pos[0], k[1] - scent.pos[2]) + 0.15);
-      if (sc > bs) { bs = sc; c = k; }
+      if (sc > bs) { bs = sc; c = [k[0], k[1]]; }
     }
     nest.on = true; nest.ready = false; nest.done = false; nest.c = c; nest.open = 0; nest.shake = 0; nest.t = 0;
     nest.yaw = -PI / 2 - 0.42 * (c[0] > 0 ? 1 : -1);          // she will end up facing us, a little towards the middle
@@ -636,7 +636,7 @@
       for (let tr = 0; tr < 60; tr++) {
         p = [M.rand(-1.05, 1.15), 0.03, M.rand(-0.85, 0.5)];
         const far = (q, r) => Math.hypot(p[0] - q[0], p[2] - q[1]) > r;
-        if (far(c, 1.60 - tr * 0.012) && far([DISH.pos[0], DISH.pos[2]], 1.0) && far([H.x, H.z], 0.55) && (!toy.on || far([toy.pos[0], toy.pos[2]], 0.4))
+        if (far(c, 1.60 - tr * 0.012) && far([DISH.pos[0], DISH.pos[2]], 1.0) && far([H.x, H.z], 0.55) && (!toy.on || far([toy.pos[0], toy.pos[2]], 0.4)) && (!scent.on || far([scent.pos[0], scent.pos[2]], 0.42))
           && bundles.every((b) => far([b.pos[0], b.pos[2]], 0.7 - tr * 0.005))) break;
       }
       bundles.push({ st: 'fly', pos: p, az: M.rand(0, 6.283), t: 0, vy: 0, i });
@@ -810,7 +810,7 @@
       halt(dt); H.splatTo = 0.8; H.pitchTo = 0.02; nest.open = 1;
       if (H.st < 2.4) { H.look = [cam.at[0] * 0.5, 0.9, 3.2]; H.lookK = 1; H.sniffTo = 0.35; H.squintTo = 0.25; }
       else { H.look = [H.x + f[0], 0.14, H.z + f[1]]; H.lookK = 0.7; H.sniffTo = 0.05; H.squintTo = 1; }
-      if (H.st > NEST_REST) { H.sub = NE.OUT; H.st = 0; }
+      if (H.st > NEST_REST || (H.st > 1.5 && (nearestTreat() || heldTreat()))) { H.sub = NE.OUT; H.st = 0; }    // (food wakes her at once)
     } else {                              // up again with a good shake: off fly the leaves
       halt(dt); H.pitchTo = 0.08; H.squintTo = H.st < 0.5 ? 0.6 : 0;
       H.wiggle = Math.sin(H.st * 30) * M.smooth(0.12, 0.28, H.st) * M.smooth(1.0, 0.6, H.st);
@@ -1082,7 +1082,7 @@
     // froth: stays a good while, then pops away; the moustache goes as soon as she has finished
     if (!anointing) {
       Foam.mouth = Math.max(0, Foam.mouth - dt * 0.9); Foam.tip = 0;
-      if (Foam.any && time - stats.anointEnd > FOAM_HOLD) Foam.fade = Math.min(1, Foam.fade + dt / FOAM_FADE);
+      if (Foam.any && time - stats.anointEnd > FOAM_HOLD && (!nest.on || nest.done || Foam.fade > 0.02) && time - stats.nestEnd > 3) Foam.fade = Math.min(1, Foam.fade + dt / FOAM_FADE);   // (not while it is hidden under a nest of leaves)
     }
     Foam.update(dt);
     if (Foam.pops.length) {
