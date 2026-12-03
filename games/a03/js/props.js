@@ -52,7 +52,7 @@
   // ---------- 粒（砂・とびちるチップ） ----------
   var PART_VS = H.GLSL_COMMON + [
     'attribute vec2 aPos; attribute vec4 aIPos; attribute vec4 aICol;',
-    'varying vec4 vC; varying vec2 vQ;',
+    'varying vec4 vC; varying vec3 vQ;',
     'void main(){',
     '  vec3 r=normalize(cross(vec3(0.0,1.0,0.0),uCam-aIPos.xyz)); vec3 u=vec3(0.0,1.0,0.0);',
     '  float a=aICol.a*6.2831; vec2 p=vec2(aPos.x*cos(a)-aPos.y*sin(a),aPos.x*sin(a)+aPos.y*cos(a));',
@@ -60,10 +60,13 @@
     '  gl_Position=uVP*vec4(wp,1.0);',
     '  float sh=shadow4(wp,0.003);',
     '  vec3 c=pow(aICol.rgb,vec3(2.2))*(hemi(vec3(0.0,1.0,0.0))+uSunCol*0.7*sh);',
-    '  vC=vec4(tone(c),cocOf(gl_Position.w)); vQ=aPos;',
+    '  vC=vec4(tone(c),cocOf(gl_Position.w)); vQ=vec3(aPos,aICol.a);',
     '}'
   ].join('\n');
-  var PART_FS = 'precision mediump float; varying vec4 vC; varying vec2 vQ; void main(){ if(dot(vQ,vQ)>1.0) discard; gl_FragColor=vC; }';
+  // rot が 2 以上の粒は「抜けた毛のふさ」：ふちをぎざぎざにして、ふわっとした形にする
+  var PART_FS = 'precision mediump float; varying vec4 vC; varying vec3 vQ; void main(){ float r2=dot(vQ.xy,vQ.xy); float lim=1.0;'
+    + ' if(vQ.z>1.5){ float a=atan(vQ.y,vQ.x); float k=0.42+0.58*abs(sin(a*3.5+vQ.z*40.0))*abs(sin(a*6.5+vQ.z*17.0)); lim=k*k; }'
+    + ' if(r2>lim) discard; gl_FragColor=vC; }';
 
   function box(w, h, d, faceUv) {
     // 中心が底面の中央。各面に 0..1 の UV
@@ -111,6 +114,15 @@
     this.houseBody = mesh(box(11, 7.6, 9));
     this.houseRoof = mesh(box(12.6, 0.7, 10.6));
     this.unitBox = mesh(box(1, 1, 1));
+    // 屋根につもる雪（角のまるいクッション形）
+    var capS = H.sphere(28, 14), cap = { pos: [], nrm: [], idx: capS.idx };
+    for (i = 0; i < capS.pos.length; i += 3) {
+      var px = capS.pos[i], py = capS.pos[i + 1], pz = capS.pos[i + 2];
+      var wob = 1 + 0.05 * Math.sin(Math.atan2(pz, px) * 5 + 1.3) + 0.03 * Math.sin(Math.atan2(pz, px) * 11);
+      cap.pos.push((px < 0 ? -1 : 1) * Math.pow(Math.abs(px), 0.45) * 6.5 * wob, py > 0 ? Math.pow(py, 0.8) * 1.3 : py * 0.3, (pz < 0 ? -1 : 1) * Math.pow(Math.abs(pz), 0.45) * 5.5 * wob);
+      var cn = V.norm([px * 0.55, (py > 0 ? 0.8 : -0.8) + py * 0.4, pz * 0.55]); cap.nrm.push(cn[0], cn[1], cn[2]);
+    }
+    this.snowCap = mesh(cap);
 
     // 種
     this.seedProg = G.program(SEED_VS, SEED_FS, ['aPos', 'aIPos', 'aIQuat', 'aIPar']);
@@ -181,6 +193,9 @@
     var hp = [L.house[0], L.house[1] - 0.3, L.house[2]];
     mat(4, 0.12, 0.5, 1, c.wood); draw(this.houseBody, M.trs(this.m, hp, qh, ONE));
     mat(4, 0.12, 0.5, 0, c.roof); draw(this.houseRoof, M.trs(this.m, [hp[0], hp[1] + 7.6, hp[2]], qh, ONE));
+    // 冬：屋根に雪がつもる
+    var sn = this.scene.snow;
+    if (sn > 0.03) { var ks = H.ease(sn); mat(7, 0, 0, 0, this.scene.colSnow); draw(this.snowCap, M.trs(this.m, [hp[0], hp[1] + 8.28, hp[2]], qh, [0.82 + 0.18 * ks, ks, 0.82 + 0.18 * ks])); }
   };
 
   Props.prototype.uploadSeeds = function (seeds) {
