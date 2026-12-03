@@ -36,6 +36,8 @@
     otter.root = [-0.95, -0.02]; otter.yaw = 1.2;
     otter.gyP = W.groundY(otter.root[0], otter.root[1]); otter.gyC = W.groundY(otter.root[0] + Math.sin(1.2) * 0.26, otter.root[1] + Math.cos(1.2) * 0.26);
     otter.snap();
+    g.favInit();              // the favourite stone + the paws that juggle it (juggle.js)
+    g.spinAt = 0; g.spin = null;
     g.setSeq('welcome', g.seqWelcome());
     g.bindInput();
     g.frameCam(0, true);
@@ -47,6 +49,9 @@
   P.setSeq = function (name, steps) {
     // whatever was in the hands gets dropped when the otter changes its mind
     this.pebbles.forEach(function (pb) { if (pb.held) { pb.held = false; pb.v = [0, 0.2, 0.15]; } });
+    // ...except the favourite stone: that one is tucked into the pocket under the arm first
+    steps = this.favBefore(name, steps);
+    if (this.spin) this.endSpin();
     this.seq = { steps: steps, i: 0, t: 0 }; this.seqName = name;
   };
   function wait(sec) { return function (dt, g, s) { return s.t >= sec; }; }
@@ -56,7 +61,7 @@
 
   P.busyHard = function () {
     var n = this.seqName;
-    return n === 'eat' || n === 'shake' || n === 'slide' || n === 'dive' || n === 'exit' || n === 'welcome';
+    return n === 'eat' || n === 'shake' || n === 'slide' || n === 'dive' || n === 'exit' || n === 'welcome' || this.favHard();
   };
 
   P.faceCamYaw = function () { var o = this.o; return Math.atan2(W.EYE[0] - o.root[0], W.EYE[2] - o.root[1]); };
@@ -166,7 +171,7 @@
         if (o.path && o.hp[1] > 0.03 && Math.random() < 0.5) FX.drop(V.add(o.nodes[3], [0, -0.03, 0]), [(Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, 0.3 + Math.random() * 0.4], 0.004 + Math.random() * 0.004);
         return !o.path;
       }),
-      call(function () { g.startSwim(8.5); })
+      call(function () { g.startSwim(g.swims === 0 ? 7.6 : 8.5); })
     ];
     return steps;
   };
@@ -191,6 +196,7 @@
   P.startSwim = function (dur) {
     var g = this;
     g.swimUntil = g.t + dur; g.swimTgtT = 0; g.swims++;
+    g.spinAt = g.t + 1.1;      // the first twirl comes soon after it is in
     g.where = 'water';
   };
   P.splashAt = function (p, power) {
@@ -354,6 +360,8 @@
     // --- on land ---
     f = g.freeFish();
     if (g.needShake && !g.drag) { g.setSeq('shake', g.seqShake()); return; }
+    // the favourite stone: found, juggled and pocketed early on
+    if (g.favDecide(f)) return;
     // however busy the feeding gets, the first slide-and-swim happens early
     if (g.shakes === 0 && g.swims === 0 && g.t > 27 && !g.drag) { g.nextSwimAt = g.t + 999; g.setSeq('slide', g.seqSlide()); return; }
     if (f && !g.drag) {
@@ -365,7 +373,7 @@
     g.begging = false;
     if (g.t > g.nextSwimAt) {
       g.nextSwimAt = g.t + 999;
-      if (g.swims === 0 && g.t < 22) g.setSeq('slide', g.seqSlide());
+      if (g.swims === 0) g.setSeq('slide', g.seqSlide());
       else if (Math.random() < 0.5) g.setSeq('slide', g.seqSlide());
       else g.setSeq('dive', g.seqDive(undefined, (Math.random() - 0.3) * 0.5, 7));
       return;
@@ -393,11 +401,8 @@
       var k = Math.random();
       if (k < 0.22) { o.uprT = o.uprT > 0.5 ? 0 : 1; o.setHands(o.uprT > 0.5 ? 'hang' : 'foot'); }
       else if (k < 0.40) { o.tiltT = (Math.random() < 0.5 ? -1 : 1) * 0.4; setTimeout(function () { o.tiltT = 0; }, 900); Snd('squeak', 0.9 + Math.random() * 0.3); o.jawT = 0.3; setTimeout(function () { o.jawT = 0; }, 150); }
-      else if (k < 0.58 && !g.pointer.down) {
-        var pb = g.pebbles[Math.floor(Math.random() * g.pebbles.length)];
-        g.setSeq('pebble', g.seqPebble(pb));
-      }
-      else if (k < 0.75) { g.setSeq('sniff', g.seqGoSniff(W.STAGE[0] + (Math.random() - 0.5) * 0.5, W.STAGE[1] - Math.random() * 0.25)); }
+      else if (k < 0.64 && !g.pointer.down) { g.favIdle(); }
+      else if (k < 0.78) { g.setSeq('sniff', g.seqGoSniff(W.STAGE[0] + (Math.random() - 0.5) * 0.5, W.STAGE[1] - Math.random() * 0.25)); }
       else { o.uprT = 1; o.setHands(Math.random() < 0.5 ? 'face' : 'hang'); if (o.hands.mode === 'face') { o.squint = 1; setTimeout(function () { o.setHands('hang'); o.squint = 0; }, 1100); } }
     }
   };
@@ -422,8 +427,55 @@
     g.closeUp = 0;
   };
 
+  // corkscrew play: a few quick rolls in a row while it swims along the glass, shedding a spiral of bubbles
+  P.startSpin = function (turns) {
+    var g = this, o = g.o;
+    if (g.spin || o.mode !== 'path' || o.path || o.tread.x > 0.3) return false;
+    var dirX = o.hp[0] < 0.9 ? 1 : -1;
+    if (Math.abs(o.hv[0]) > 0.25) {
+      // keep going the way it is heading while there is room
+      var ahead = o.hv[0] > 0 ? 1 : -1;
+      if ((ahead > 0 && o.hp[0] < 1.05) || (ahead < 0 && o.hp[0] > 0.75)) dirX = ahead;
+    }
+    g.spin = { t: 0, dur: 0.70 * turns, turns: turns, dir: Math.random() < 0.5 ? 1 : -1, r0: o.rollT, dirX: dirX, bub: 0, n: 0 };
+    o.treadT = 0;
+    Snd('swirl');
+    return true;
+  };
+  P.spinTick = function (dt) {
+    var g = this, o = g.o, sp = g.spin, n = o.nodes;
+    sp.t += dt;
+    var k = A.sat(sp.t / sp.dur), e = k * k * (3 - 2 * k), w = Math.sin(Math.PI * k);
+    o.rollT = sp.r0 + sp.dir * 2 * Math.PI * sp.turns * e;
+    o.cork = w;                                   // the body bows a little, so the roll reads as a corkscrew
+    // along the glass at mid-depth, turning back at the ends of the pool
+    if ((sp.dirX > 0 && o.hp[0] > 1.32) || (sp.dirX < 0 && o.hp[0] < 0.52)) sp.dirX = -sp.dirX;
+    o.swimTo([A.clamp(o.hp[0] + sp.dirX * 0.5, 0.45, 1.42), -0.25, 0.05], 0.66);
+    // two streams of bubbles leave opposite sides of the coat and are wound into a double spiral
+    var trav = V.norm(V.sub(n[6], n[2])), side = V.orth([0, 1, 0], trav, [0, 0, 1]);
+    sp.bub += dt * 150 * w;
+    while (sp.bub > 1) {
+      sp.bub -= 1; sp.n++;
+      var ni = 1 + (sp.n % 5), a = o.roll.x + (sp.n % 2) * Math.PI;
+      FX.bubble(V.addS(n[ni], V.rot(side, trav, a), 0.05), 0.0035 + Math.random() * 0.004);
+    }
+    o.lookT = V.addS(o.hp, trav, 0.5);
+    if (k >= 1) g.endSpin();
+  };
+  // stop on a whole number of turns, belly down again
+  P.endSpin = function () {
+    var g = this, o = g.o, sp = g.spin;
+    if (!sp) return;
+    var k = A.sat(sp.t / sp.dur), e = k * k * (3 - 2 * k);
+    o.rollT = sp.r0 + sp.dir * 2 * Math.PI * Math.round(sp.turns * e);
+    g.spin = null; o.cork = 0; g.spinAt = g.t + 3.4 + Math.random() * 3; g.spins = (g.spins || 0) + 1;
+  };
+
   P.swimTick = function (dt) {
     var g = this, o = g.o, f = g.freeFish();
+    if (g.spin && (f || g.drag)) g.endSpin();
+    // the stone has not been shown yet and time is getting on: out of the water, whatever else is going on
+    if (g.jug.seen < 3.5 && g.t > 20) { g.setSeq('exit', g.seqExit()); return; }
     // a fish in the water: go get it
     if (f && f.state === 'sink') {
       o.treadT = 0;
@@ -447,7 +499,13 @@
     }
     if (o.hands.mode !== 'foot') o.setHands('foot');
     o.treadT = 0;
+    if (g.spin) { g.spinTick(dt); return; }
     if (g.t > g.swimUntil && !g.pointer.water) { g.setSeq('exit', g.seqExit()); return; }
+    if (g.t > g.spinAt && !g.pointer.water && g.swimUntil - g.t > 2.4) {
+      // a twirl is due: get under first, then go
+      if (o.hp[1] < -0.15) { if (g.startSpin(3)) return; }
+      else { o.swimTo([A.clamp(o.hp[0] + (o.hp[0] < 0.9 ? 0.3 : -0.3), 0.45, 1.42), -0.27, 0.05], 1.0); o.lookT = V.copy(o.swimT); return; }
+    }
     // finger in the water: chase it like otters chase a hand on the glass
     if (g.pointer.down && g.pointer.water && g.pointer.wp) {
       o.swimTo(g.pointer.wp, 1.45);
@@ -572,7 +630,9 @@
     var g = this, o = g.o, cam = g.cam;
     var c, h, n = o.nodes;
     var gy = W.groundY(o.root[0], o.root[1]);
-    if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
+    var fc = g.favFrame();
+    if (fc) { c = fc.c; h = fc.h; }
+    else if (g.seqName === 'slide' && (o.mode !== 'path' || o.hp[1] > 0.02)) {
       // the whole chute, top to splash
       c = [-0.10, 0.24, -0.3]; h = 1.16;
     } else if (g.seqName === 'exit' && o.path) {
@@ -581,6 +641,7 @@
     } else if (g.where === 'water' || g.seqName === 'dive') {
       c = [A.clamp(n[4][0] * 0.55 + 0.32, 0.25, 0.95), -0.12, 0]; h = 1.0;
       if (o.tread.x > 0.5) { c = [n[5][0], -0.06, n[5][2]]; h = 0.62; }
+      else if (g.spin) { c = [A.clamp(n[4][0], 0.5, 1.2), -0.20, 0]; h = 0.84; }
     } else if (g.seqName === 'eat') {
       // close on the face and the busy hands
       c = V.lerp(n[4], n[7], 0.5); h = 0.44;
@@ -655,7 +716,11 @@
     var g = this, o = g.o, ray = A.screenRay(sx, sy), i;
     function distRay(p) { var d = V.sub(p, ray.o), t = V.dot(d, ray.d); return { d: V.dist(V.addS(ray.o, ray.d, t), p), t: t }; }
     // otter
-    for (i = 0; i < 8; i += 1) { var dr = distRay(o.nodes[i]); if (dr.d < 0.10 + (o.fluff - 1) * 0.02) return { kind: 'otter', p: o.nodes[i] }; }
+    var bestI = -1, bestD = 0.10 + (o.fluff - 1) * 0.02;
+    for (i = 0; i < 8; i += 1) { var dr = distRay(o.nodes[i]); if (dr.d < bestD) { bestD = dr.d; bestI = i; } }
+    if (bestI >= 0) return { kind: 'otter', p: o.nodes[bestI], i: bestI };
+    // the favourite stone, while it lies on the sand
+    if (g.fav.mode === 'ground' && distRay(g.fav.p).d < 0.075) return { kind: 'fav' };
     // pebbles
     for (i = 0; i < g.pebbles.length; i++) { if (!g.pebbles[i].held && distRay(g.pebbles[i].p).d < 0.065) return { kind: 'pebble', pb: g.pebbles[i] }; }
     // slide
@@ -691,12 +756,11 @@
   P.tap = function (hit) {
     var g = this, o = g.o;
     if (!hit) return;
+    if (g.favTap(hit)) return;
     if (hit.kind === 'otter') {
-      if (g.where === 'water') { o.rollT += Math.PI * 2; Snd('squeak', 1.2); for (var i = 0; i < 12; i++) FX.bubble(V.add(o.nodes[3], [(Math.random() - 0.5) * 0.1, 0.02, (Math.random() - 0.5) * 0.1])); return; }
+      if (g.where === 'water') { if (g.seq || !g.startSpin(2)) o.rollT += Math.PI * 2; Snd('squeak', 1.2); for (var i = 0; i < 12; i++) FX.bubble(V.add(o.nodes[3], [(Math.random() - 0.5) * 0.1, 0.02, (Math.random() - 0.5) * 0.1])); return; }
       if (!g.busyHard()) g.setSeq('react', g.seqTapReact());
       else { Snd('squeak', 1.0 + Math.random() * 0.3); }
-      // a freshly fluffed otter jiggles when poked
-      if (o.fluff > 1.5) o.fluff = Math.min(3.6, o.fluff + 0.25);
       return;
     }
     if (g.busyHard()) { Snd('tick'); return; }
@@ -750,7 +814,7 @@
       return;
     }
     if (canHand && (near || hit.kind === 'otter') && (g.where === 'land' || o.tread.x > 0.4)) {
-      f.toHands = true; f.dur = 0.5; f.arc = 0.16;
+      f.toHands = true; f.dur = g.jug.inPaws() ? 1.05 : 0.5; f.arc = 0.16;
       if (g.where === 'land' && g.seqName === 'welcome') o.stop();
       g.setSeq('eat', g.seqEat(f));
       return;
@@ -780,6 +844,7 @@
       else S.setProp(F, m, 0, 0.25, 30, 14.0, [pb.col[0], pb.col[1], pb.col[2], 1]);
       G.draw(p, S.pebble);
     }
+    g.favDraw(F, depth, p);
     // fish inside the exhibit
     gl.disable(gl.CULL_FACE);
     for (i = 0; i < g.fishes.length; i++) {
