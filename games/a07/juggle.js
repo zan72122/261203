@@ -507,7 +507,7 @@
     var x = -0.02, z = 0.30;
     g.fav = { p: [x, S.terrainH(x, z) + RG * 0.92, z], bx: [0.8, 0, 0.6], by: [0, 1, 0], bz: [-0.6, 0, 0.8], w: [0, 0, 0], off: [0, 0, 0], mode: 'ground', holder: 1, snap: false };
     g.jug = new Jug(g.o, g.fav);
-    g.favDemo = 0;         // 0: not shown yet, 1: juggled + pocketed once, 2: taken out again
+    g.favAgain = false;    // the opening's second half (pocket → walk → out again) has been played
     g.favCam = null;
     g.favTwinkle = 1.2;
   };
@@ -568,7 +568,7 @@
     return [
       call(function () { J.stowStart(!!(g.drag || g.freeFish())); g.favCam = { kind: 'stow' }; }),
       function (dt) { return J.stowRun(dt); },
-      call(function () { o.setHands('hang'); o.lookT = V.copy(W.EYE); if (g.favDemo === 0) g.favDemo = 1; })
+      call(function () { o.setHands('hang'); o.lookT = V.copy(W.EYE); })
     ];
   };
 
@@ -620,7 +620,7 @@
         if (Math.abs(tx - o.root[0]) < 0.15) tx = A.clamp(o.root[0] + 0.30, -0.80, -0.12);
         o.uprT = 0; o.setHands('foot'); g.closeUp = 0;
         // wide enough to watch the whole trot — all four paws busy walking, no stone anywhere
-        g.favCam = { kind: 'walk', c: [tx - 0.05, W.groundY(tx, tz) + 0.215, tz], h: 0.76 };
+        g.favCam = { kind: 'walk', c: [tx - 0.11, W.groundY(tx, tz) + 0.225, tz], h: 0.80 };
         o.goTo(tx, tz, { speed: 0.72, faceYaw: g.faceCamYawAt(tx, tz) });
         o.lookT = [tx, 0.2, tz + 0.6];
       }));
@@ -629,8 +629,9 @@
     } else {
       steps.push(call(function () { o.stop(); }));
     }
-    steps.push(call(function () { o.uprT = 1; o.setHands('hang'); o.lookT = V.copy(W.EYE); g.favCam = { kind: 'stow' }; }));
-    steps.push(function (dt, g2, s) { return o.upr.x > 0.85 || s.t > 1.2; });
+    // the camera closes in while it stands up, so the pocket is already large in view when the paw goes for it
+    steps.push(call(function () { o.uprT = 1; o.setHands('hang'); o.lookT = V.copy(W.EYE); g.favCam = { kind: 'stow', early: true }; }));
+    steps.push(function (dt, g2, s) { return (o.upr.x > 0.85 && s.t > (walk ? 0.85 : 0.5)) || s.t > 1.4; });
     steps.push(call(function () { J.takeStart(); }));
     steps.push(function (dt) { return J.takeRun(dt); });
     steps.push(call(function () { g.favCam = { kind: 'close' }; }));
@@ -650,8 +651,8 @@
       return true;
     }
     // second half of the opening: carried about in the pocket, then taken out again
-    if (g.favDemo === 1 && fv.mode === 'stowed' && g.swims === 0 && g.t < 34) {
-      g.favDemo = 2;
+    if (!g.favAgain && fv.mode === 'stowed' && g.swims === 0 && g.t < 34) {
+      g.favAgain = true;
       g.setSeq('fav', g.seqFavOut(3.6, true));
       return true;
     }
@@ -666,6 +667,7 @@
   // touches. returns true when the touch has been dealt with
   GP.favTap = function (hit) {
     var g = this, o = g.o, fv = g.fav, J = g.jug;
+    if (hit.kind === 'otter' && o.fluff > 1.5) o.fluff = Math.min(3.6, o.fluff + 0.25);       // a freshly fluffed coat jiggles when poked
     if (g.seqName === 'fav') {
       if (hit.kind === 'otter' || hit.kind === 'fav') {
         // a touch while it juggles: faster for a moment
@@ -694,7 +696,7 @@
       return { c: [c[0], W.groundY(o.root[0], o.root[1]) + 0.20, c[2]], h: 0.62 };
     }
     if (k.kind === 'walk') return { c: k.c, h: k.h };
-    if (o.upr.x < 0.5) return null;
+    if (o.upr.x < 0.5 && !k.early) return null;
     if (k.kind === 'close') return { c: V.add(V.lerp(n[4], n[7], 0.36), [0, 0.004, 0]), h: 0.335 };
     return { c: V.add(V.lerp(n[4], n[7], 0.22), [0.012, 0, 0]), h: 0.40 };
   };

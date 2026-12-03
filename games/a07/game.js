@@ -51,6 +51,7 @@
     this.pebbles.forEach(function (pb) { if (pb.held) { pb.held = false; pb.v = [0, 0.2, 0.15]; } });
     // ...except the favourite stone: that one is tucked into the pocket under the arm first
     steps = this.favBefore(name, steps);
+    if (this.spin) this.endSpin();
     this.seq = { steps: steps, i: 0, t: 0 }; this.seqName = name;
   };
   function wait(sec) { return function (dt, g, s) { return s.t >= sec; }; }
@@ -170,7 +171,7 @@
         if (o.path && o.hp[1] > 0.03 && Math.random() < 0.5) FX.drop(V.add(o.nodes[3], [0, -0.03, 0]), [(Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, 0.3 + Math.random() * 0.4], 0.004 + Math.random() * 0.004);
         return !o.path;
       }),
-      call(function () { g.startSwim(8.5); })
+      call(function () { g.startSwim(g.swims === 0 ? 7.6 : 8.5); })
     ];
     return steps;
   };
@@ -195,6 +196,7 @@
   P.startSwim = function (dur) {
     var g = this;
     g.swimUntil = g.t + dur; g.swimTgtT = 0; g.swims++;
+    g.spinAt = g.t + 1.1;      // the first twirl comes soon after it is in
     g.where = 'water';
   };
   P.splashAt = function (p, power) {
@@ -425,8 +427,55 @@
     g.closeUp = 0;
   };
 
+  // corkscrew play: a few quick rolls in a row while it swims along the glass, shedding a spiral of bubbles
+  P.startSpin = function (turns) {
+    var g = this, o = g.o;
+    if (g.spin || o.mode !== 'path' || o.path || o.tread.x > 0.3) return false;
+    var dirX = o.hp[0] < 0.9 ? 1 : -1;
+    if (Math.abs(o.hv[0]) > 0.25) {
+      // keep going the way it is heading while there is room
+      var ahead = o.hv[0] > 0 ? 1 : -1;
+      if ((ahead > 0 && o.hp[0] < 1.05) || (ahead < 0 && o.hp[0] > 0.75)) dirX = ahead;
+    }
+    g.spin = { t: 0, dur: 0.70 * turns, turns: turns, dir: Math.random() < 0.5 ? 1 : -1, r0: o.rollT, dirX: dirX, bub: 0, n: 0 };
+    o.treadT = 0;
+    Snd('swirl');
+    return true;
+  };
+  P.spinTick = function (dt) {
+    var g = this, o = g.o, sp = g.spin, n = o.nodes;
+    sp.t += dt;
+    var k = A.sat(sp.t / sp.dur), e = k * k * (3 - 2 * k), w = Math.sin(Math.PI * k);
+    o.rollT = sp.r0 + sp.dir * 2 * Math.PI * sp.turns * e;
+    o.cork = w;                                   // the body bows a little, so the roll reads as a corkscrew
+    // along the glass at mid-depth, turning back at the ends of the pool
+    if ((sp.dirX > 0 && o.hp[0] > 1.32) || (sp.dirX < 0 && o.hp[0] < 0.52)) sp.dirX = -sp.dirX;
+    o.swimTo([A.clamp(o.hp[0] + sp.dirX * 0.5, 0.45, 1.42), -0.25, 0.05], 0.66);
+    // two streams of bubbles leave opposite sides of the coat and are wound into a double spiral
+    var trav = V.norm(V.sub(n[6], n[2])), side = V.orth([0, 1, 0], trav, [0, 0, 1]);
+    sp.bub += dt * 150 * w;
+    while (sp.bub > 1) {
+      sp.bub -= 1; sp.n++;
+      var ni = 1 + (sp.n % 5), a = o.roll.x + (sp.n % 2) * Math.PI;
+      FX.bubble(V.addS(n[ni], V.rot(side, trav, a), 0.05), 0.0035 + Math.random() * 0.004);
+    }
+    o.lookT = V.addS(o.hp, trav, 0.5);
+    if (k >= 1) g.endSpin();
+  };
+  // stop on a whole number of turns, belly down again
+  P.endSpin = function () {
+    var g = this, o = g.o, sp = g.spin;
+    if (!sp) return;
+    var k = A.sat(sp.t / sp.dur), e = k * k * (3 - 2 * k);
+    o.rollT = sp.r0 + sp.dir * 2 * Math.PI * Math.round(sp.turns * e);
+    g.spin = null; o.cork = 0; g.spinAt = g.t + 3.4 + Math.random() * 3; g.spins = (g.spins || 0) + 1;
+  };
+
   P.swimTick = function (dt) {
     var g = this, o = g.o, f = g.freeFish();
+    if (g.spin && (f || g.drag)) g.endSpin();
+    // the stone has not been shown yet and time is getting on: out of the water, whatever else is going on
+    if (g.jug.seen < 3.5 && g.t > 20) { g.setSeq('exit', g.seqExit()); return; }
     // a fish in the water: go get it
     if (f && f.state === 'sink') {
       o.treadT = 0;
@@ -450,7 +499,13 @@
     }
     if (o.hands.mode !== 'foot') o.setHands('foot');
     o.treadT = 0;
+    if (g.spin) { g.spinTick(dt); return; }
     if (g.t > g.swimUntil && !g.pointer.water) { g.setSeq('exit', g.seqExit()); return; }
+    if (g.t > g.spinAt && !g.pointer.water && g.swimUntil - g.t > 2.4) {
+      // a twirl is due: get under first, then go
+      if (o.hp[1] < -0.15) { if (g.startSpin(3)) return; }
+      else { o.swimTo([A.clamp(o.hp[0] + (o.hp[0] < 0.9 ? 0.3 : -0.3), 0.45, 1.42), -0.27, 0.05], 1.0); o.lookT = V.copy(o.swimT); return; }
+    }
     // finger in the water: chase it like otters chase a hand on the glass
     if (g.pointer.down && g.pointer.water && g.pointer.wp) {
       o.swimTo(g.pointer.wp, 1.45);
@@ -586,6 +641,7 @@
     } else if (g.where === 'water' || g.seqName === 'dive') {
       c = [A.clamp(n[4][0] * 0.55 + 0.32, 0.25, 0.95), -0.12, 0]; h = 1.0;
       if (o.tread.x > 0.5) { c = [n[5][0], -0.06, n[5][2]]; h = 0.62; }
+      else if (g.spin) { c = [A.clamp(n[4][0], 0.5, 1.2), -0.20, 0]; h = 0.84; }
     } else if (g.seqName === 'eat') {
       // close on the face and the busy hands
       c = V.lerp(n[4], n[7], 0.5); h = 0.44;
@@ -702,11 +758,9 @@
     if (!hit) return;
     if (g.favTap(hit)) return;
     if (hit.kind === 'otter') {
-      if (g.where === 'water') { o.rollT += Math.PI * 2; Snd('squeak', 1.2); for (var i = 0; i < 12; i++) FX.bubble(V.add(o.nodes[3], [(Math.random() - 0.5) * 0.1, 0.02, (Math.random() - 0.5) * 0.1])); return; }
+      if (g.where === 'water') { if (g.seq || !g.startSpin(2)) o.rollT += Math.PI * 2; Snd('squeak', 1.2); for (var i = 0; i < 12; i++) FX.bubble(V.add(o.nodes[3], [(Math.random() - 0.5) * 0.1, 0.02, (Math.random() - 0.5) * 0.1])); return; }
       if (!g.busyHard()) g.setSeq('react', g.seqTapReact());
       else { Snd('squeak', 1.0 + Math.random() * 0.3); }
-      // a freshly fluffed otter jiggles when poked
-      if (o.fluff > 1.5) o.fluff = Math.min(3.6, o.fluff + 0.25);
       return;
     }
     if (g.busyHard()) { Snd('tick'); return; }

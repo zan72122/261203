@@ -359,7 +359,7 @@
     '    float edge = min(abs(yy - uLid.x), abs(yy - uLid.y));',
     '    vec3 c = vec3(0.085, 0.056, 0.040) * (0.55 + 0.45 * smoothstep(0.0, 0.25, edge));',
     '    float nl = clamp(dot(N, uSun) * 0.6 + 0.4, 0.0, 1.0);',
-    '    col = c * (mix(uGndC, uSkyC, N.y * 0.5 + 0.5) + keyC * nl);',
+    '    col = c * (mix(uGndC, uSkyC, N.y * 0.5 + 0.5) + keyC * nl * 0.42);',     // lids sit in the shade of the brow fur
     '  } else {',
     '    float iris = smoothstep(0.80, 0.93, dot(l, normalize(uLook)));',
     '    vec3 c = mix(vec3(0.030, 0.019, 0.013), vec3(0.008, 0.006, 0.006), iris);',

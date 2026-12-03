@@ -40,7 +40,7 @@
     o.goal = null;
     // path (swim / slide / dive) state
     o.hp = [0, 0, 0]; o.hv = [0, 0, 0]; o.trail = []; o.path = null; o.swimT = null; o.swimSpeed = 0.8;
-    o.roll = Sp(0); o.rollT = 0; o.tread = Sp(0); o.treadT = 0;
+    o.roll = Sp(0); o.rollT = 0; o.tread = Sp(0); o.treadT = 0; o.cork = 0; o.corkS = 0;
     o.paddle = 0; o.gait = 0;
     o.time = 0;
     o.tail = null;
@@ -154,7 +154,7 @@
       o.nl[i].f.v = o.nl[i].y.v = o.nl[i].s.v = 0;
     }
     o.speed = Math.min(V.len(o.hv), 0.6);
-    o.path = null; o.swimT = null; o.tread.x = 0; o.treadT = 0; o.roll.x = 0; o.rollT = 0;
+    o.path = null; o.swimT = null; o.tread.x = 0; o.treadT = 0; o.roll.x = 0; o.rollT = 0; o.cork = 0; o.corkS = 0;
   };
 
   // ---------- update ----------
@@ -394,9 +394,11 @@
     var under = o.hp[1] < 0.02 ? 1 : 0;
     var trav = V.norm(V.sub(tn[7], tn[4]));
     var dors = V.rot(V.orth([0, 1, 0], trav, [0, 0, 1]), trav, o.roll.x);
+    o.corkS = A.damp(o.corkS, o.cork || 0, 8, dt);
     for (i = 0; i < 7; i++) {
       var amp = 0.011 * A.sat(sp / 0.5) * under * (1 - i / 9);
-      tn[i] = V.addS(tn[i], dors, Math.sin(o.paddle - (7 - i) * 0.75) * amp);
+      // (+ corkscrew play: the middle of the body bows out toward the back, and the bow goes round with the roll)
+      tn[i] = V.addS(tn[i], dors, Math.sin(o.paddle - (7 - i) * 0.75) * amp + o.corkS * 0.026 * Math.sin(Math.PI * i / 7));
     }
     // treading posture: body hangs below the head
     var tr = o.tread.x;
