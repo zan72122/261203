@@ -299,6 +299,7 @@
       gl.vertexAttribPointer(3, 3, gl.FLOAT, false, st, 32);
       gl.uniform1f(pu.u_wet, pg.wet);
       gl.uniform1f(pu.u_puff, pg.puff);
+      gl.uniform2f(pu.u_molt, pg.shed || 0, pg.molt || 0);
       gl.uniform1f(pu.u_blink, pg.blink);
       gl.uniform1f(pu.u_groundY, pg.groundY);
       for (const g of PS.GROUPS) {

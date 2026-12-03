@@ -152,6 +152,8 @@
     const k = 1.05 / (size || 1);
     tone({ wave: 'triangle', f: [620 * k, 930 * k], dur: 0.16, gain: 0.05 });
   };
+  Au.poof = function (k) { burst({ f0: 620 + 160 * (k || 0), f1: 240, dur: 0.20, gain: 0.05, q: 0.7 }); };     // 換羽: ふくらむ
+  Au.fluff = function () { for (let i = 0; i < 3; i++) burst({ f0: 3400, f1: 1500, dur: 0.07, gain: 0.014, q: 0.8, delay: i * 0.05 }); };   // 羽が抜けて舞う
   Au.shake = function () { for (let i = 0; i < 9; i++) burst({ f0: 2600, f1: 1800, dur: 0.06, gain: 0.025, q: 1, delay: i * 0.085 }); };
   Au.flap = function (v) { for (let i = 0; i < 6; i++) burst({ type: 'lowpass', f0: 500, f1: 200, dur: 0.07, gain: 0.05 * v, delay: 0.2 + i * 0.19 }); };
 })();

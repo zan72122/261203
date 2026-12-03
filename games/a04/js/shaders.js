@@ -122,6 +122,7 @@ uniform float u_puff;
 uniform float u_blink;
 uniform float u_groundY;
 uniform float u_side;
+uniform vec2 u_molt;         // 換羽: x=古い羽が抜けた割合, y=古い羽の浮き（0=ふだん）
 varying vec3 v_nrm;
 varying vec3 v_axis;
 varying vec2 v_uv;
@@ -131,6 +132,12 @@ float toeF(float a) {
   float t1 = exp(-pow(a / 0.21, 2.0)) * 1.12;
   float t2 = exp(-pow((a - 0.8) / 0.21, 2.0));
   return max(t0, max(t1, t2));
+}
+
+// 換羽の順番（小さい所から先に抜ける）。penguin.js の build と同じ式
+float moltOrd(vec2 uv) {
+  float k = 0.5 + 0.20 * sin(6.2831853 * 2.0 * uv.x + 7.0 * uv.y + 0.7) + 0.16 * sin(6.2831853 * 3.0 * uv.x - 11.0 * uv.y + 2.1) + 0.10 * sin(6.2831853 * 5.0 * uv.x + 23.0 * uv.y + 4.2);
+  return 0.6 * k + 0.4 * uv.y;
 }
 
 void main() {
@@ -236,6 +243,25 @@ void main() {
     }
   }
 
+  // ---- 換羽: 古い羽は色あせて ふわふわに浮き、抜けた所から つやのある新しい羽が出る
+  float oldF = 0.0, fresh = 0.0;
+  if (feather > 0.5 && (u_molt.x > 0.002 || u_molt.y > 0.002)) {
+    vec4 n1 = texture2D(u_noise, v_uv * vec2(13.0, 17.0));
+    vec4 n2 = texture2D(u_noise, v_uv * vec2(58.0, 76.0));
+    float face = u_part == 0 ? 1.0 - smoothstep(0.86, 0.955, v_uv.y) : 1.0;
+    float ord = moltOrd(v_uv) + (n1.r - 0.5) * 0.08 + (n2.g - 0.5) * 0.04;
+    float th = u_molt.x * 1.1 - 0.05;
+    float o = smoothstep(th - 0.012, th + 0.012, ord);
+    float o2 = smoothstep(th - 0.05, th - 0.02, ord);
+    oldF = o * u_molt.y * face;
+    vec3 oldD = vec3(0.060, 0.050, 0.043) * (0.6 + 0.8 * n2.g);           // 色あせた こげ茶
+    vec3 oldW = alb * vec3(0.96, 0.91, 0.80) * (0.80 + 0.30 * n2.g);      // 少し黄ばんだ白
+    alb = mix(alb, mix(oldD, oldW, whiteness), oldF);
+    N = normalize(N + oldF * ((n2.r - 0.5) * TT + (n2.a - 0.5) * TL) * 1.5);
+    alb *= 1.0 - mix(0.32, 0.10, whiteness) * (o2 - o) * u_molt.y * face;      // 浮いた古い羽のへりの影
+    fresh = (1.0 - o) * u_molt.x;
+  }
+
   // ---- 濡れ: 暗く、つややかに。水滴がところどころ光る
   float wet = u_wet;
   float bead = 0.0;
@@ -280,7 +306,7 @@ void main() {
   // 羽毛のサテン光沢（羽の流れに沿った異方性）
   float th = dot(TL, Hh);
   float aniso = pow(max(1.0 - th * th, 0.0), 22.0) * max(dot(N, Hh), 0.0);
-  float fsp = feather * (0.055 + 0.10 * wet) * (1.0 - 0.75 * whiteness);
+  float fsp = feather * (0.055 + 0.10 * wet) * (1.0 - 0.75 * whiteness) * (1.0 - 0.85 * oldF) * (1.0 + 1.3 * fresh);
   col += keyS * lit * aniso * fsp;
   col += keyS * lit * pow(nh, mix(shin, 140.0, feather)) * (gloss + feather * wet * 0.5 * (1.0 - 0.6 * whiteness));
   col += keyS * lit * bead * pow(max(dot(N, Hh), 0.0), 26.0) * 1.6;
@@ -292,7 +318,7 @@ void main() {
   }
   // 輪郭のけば立ち（産毛が光をひろう）
   float fr = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-  float rimAmt = feather * mix(0.30, 0.14, whiteness) * (u_part == 3 ? 0.45 : 1.0) + gloss * 0.15;
+  float rimAmt = feather * mix(0.30, 0.14, whiteness) * (u_part == 3 ? 0.45 : 1.0) * (1.0 + 1.5 * oldF) + gloss * 0.15;
   vec3 rimC = under > 0.5 ? vec3(0.34, 0.72, 0.85) * 1.5 : skyC * (0.55 + 0.45 * N.y) + KEY * 0.25 * sh * max(ndl + 0.3, 0.0);
   col += fr * rimC * rimAmt;
   // 水中では羽毛にとじこめた空気の膜が銀色に光る
@@ -575,10 +601,27 @@ void main() {
     // 雪けむり
     float a = pow(1.0 - r, 1.5) * 0.55;
     col = vec4(vec3(0.95, 0.97, 1.0) * a, a);
-  } else {
+  } else if (kind < 3.5) {
     // 水面の白い泡・水中の白濁
     float a = pow(1.0 - r, 1.2) * 0.5;
     col = vec4(vec3(0.82, 0.94, 0.97) * a, a);
+  } else {
+    // 抜けた羽（4=白っぽい, 5=灰色）。小数部が回転。ひらひら返りながら落ち、雪の上では細く寝る
+    float ang = fract(kind) * 6.2831853;
+    float cs = cos(ang), sn = sin(ang);
+    vec2 q = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+    float wd = 0.44 * (0.25 + 0.75 * abs(sin(ang * 1.5)));
+    float tp = 1.0 - 0.5 * smoothstep(-0.3, 1.0, q.x);
+    float d = length(vec2(q.x / 0.96, q.y / (wd * tp)));
+    float a = smoothstep(1.0, 0.7, d);
+    float dark = step(4.5, kind);
+    // 根もとは ふわふわの灰色の綿毛、先は 白（おなかの羽）か 黒（背中の羽）
+    float tip = smoothstep(-0.1, 0.55, q.x);
+    vec3 base = vec3(0.80, 0.81, 0.84);
+    vec3 c = mix(base, mix(vec3(0.93, 0.94, 0.95), vec3(0.13, 0.13, 0.15), dark), tip);
+    c = mix(c, c * mix(0.82, 1.6, dark * tip), smoothstep(0.16, 0.0, abs(q.y) / wd) * 0.45);     // 羽の軸
+    a *= mix(0.65, 1.0, tip);
+    col = vec4(c * a, a);
   }
   float al = v_dat.z * v_fade;
   // 水中の粒はガラスからの距離で霞む

@@ -275,7 +275,9 @@
   // ---- 立ち入り
   // 点 (x,z) を巣の外へ出す（魚を落とす場所・歩く行き先など）
   N.pushOut = function (p, margin) {
-    for (const n of N.nests) {
+    for (let i = 0; i <= N.nests.length; i++) {
+      const n = i < N.nests.length ? N.nests[i] : N.block;
+      if (!n) continue;
       const dx = p[0] - n.x, dz = p[1] - n.z, d = Math.hypot(dx, dz), R = n.avoidR + (margin || 0);
       if (d < R) {
         // 手前は水ぎわなので、横か奥へ出す
@@ -287,9 +289,12 @@
     return p;
   };
   // 歩いているペンギンを巣のまわりへ回らせる。 pass: 入ってよい巣
-  N.walkAvoid = function (o, hx, hz, pass) {
-    for (const n of N.nests) {
-      if (n === pass) continue;
+  N.block = null;        // { x, z, avoidR, who }: 歩くときによける相手（who 自身はよけない）
+  N.blocked = (x, z, who, margin) => { const b = N.block; return !!b && b.who !== who && Math.hypot(x - b.x, z - b.z) < b.avoidR + (margin || 0); };
+  N.walkAvoid = function (o, hx, hz, pass, who) {
+    for (let i = 0; i <= N.nests.length; i++) {
+      const n = i < N.nests.length ? N.nests[i] : N.block;
+      if (!n || n === pass || (n.who && n.who === who)) continue;
       const dx = o[0] - n.x, dz = o[1] - n.z, d = Math.hypot(dx, dz), R = n.avoidR;
       if (d >= R || d < 1e-4) continue;
       const ux = dx / d, uz = dz / d, pen = R - d;

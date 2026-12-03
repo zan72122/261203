@@ -44,6 +44,7 @@
   const px = new Float32Array(MAX), py = new Float32Array(MAX), pz = new Float32Array(MAX);
   const vx = new Float32Array(MAX), vy = new Float32Array(MAX), vz = new Float32Array(MAX);
   const sz = new Float32Array(MAX), kind = new Uint8Array(MAX), life = new Float32Array(MAX), ml = new Float32Array(MAX), seed = new Float32Array(MAX);
+  const rot = new Float32Array(MAX), spn = new Float32Array(MAX);      // 抜けた羽の回転
   const FX = (A.FX = { n: 0, data: new Float32Array(MAX * 6), ripples: [], slosh: 0, onPop: null });
   const rnd = Math.random;
 
@@ -52,11 +53,13 @@
     if (i >= MAX) { i = (rnd() * MAX) | 0; } else FX.n++;
     px[i] = x; py[i] = y; pz[i] = z; vx[i] = ax; vy[i] = ay; vz[i] = az;
     sz[i] = size; kind[i] = k; life[i] = lifeT; ml[i] = lifeT; seed[i] = rnd() * 100;
+    rot[i] = rnd() * A.TAU; spn[i] = (rnd() - 0.5) * 12;
   };
   function kill(i) {
     const j = --FX.n;
     px[i] = px[j]; py[i] = py[j]; pz[i] = pz[j]; vx[i] = vx[j]; vy[i] = vy[j]; vz[i] = vz[j];
     sz[i] = sz[j]; kind[i] = kind[j]; life[i] = life[j]; ml[i] = ml[j]; seed[i] = seed[j];
+    rot[i] = rot[j]; spn[i] = spn[j];
   }
   FX.update = function (dt, time) {
     for (let i = FX.n - 1; i >= 0; i--) {
@@ -84,6 +87,21 @@
         sz[i] += dt * 0.05;
         const g = T.h(px[i], pz[i]);
         if (py[i] < g) { py[i] = g; vy[i] = 0; }
+      } else if (k >= 4) { // 抜けた羽: ひらひら落ちて、雪の上にしばらく残る（水に落ちたら流れて消える）
+        const h = T.h(px[i], pz[i]), g = Math.max(h, 0) + 0.012;
+        if (spn[i] !== 0) {
+          vy[i] += (-0.40 - vy[i]) * Math.min(1, dt * 2.4);
+          const d = Math.min(1, dt * 1.8);
+          vx[i] += (0.07 + Math.sin(time * 2.3 + seed[i]) * 0.26 - vx[i]) * d;
+          vz[i] += (Math.cos(time * 1.9 + seed[i] * 1.7) * 0.20 - vz[i]) * d;
+          px[i] += vx[i] * dt; py[i] += vy[i] * dt; pz[i] += vz[i] * dt;
+          rot[i] += spn[i] * dt;
+          if (pz[i] > -0.06) { pz[i] = -0.06; vz[i] = -Math.abs(vz[i]); }
+          if (vy[i] < 0 && py[i] <= g) { // 着地: 細く寝かせる
+            py[i] = g; spn[i] = 0; rot[i] = (rnd() - 0.5) * 0.5;
+            if (h < -0.01) life[i] = Math.min(life[i], 2.5);
+          }
+        } else if (h < -0.01) { px[i] += 0.03 * dt; }
       } else { // 白い泡のもや（水中）
         const d = Math.min(1, dt * 3.5);
         vx[i] -= vx[i] * d; vz[i] -= vz[i] * d; vy[i] += (0.12 - vy[i]) * d;
@@ -108,6 +126,11 @@
       d[o + 3] = sz[i]; d[o + 4] = kind[i];
       let a;
       if (kind[i] === 0) a = Math.min(1, t * 6) * Math.min(1, (1 - t) * 30 + 0.2);
+      else if (kind[i] >= 4) { // 羽: 小数部に回転（0..1）を入れて渡す
+        let f = (rot[i] / A.TAU) % 1; if (f < 0) f += 1;
+        d[o + 4] = kind[i] + Math.min(f, 0.999);
+        a = Math.min(1, life[i] / 4);
+      }
       else if (kind[i] === 1) a = Math.min(1, t * 5);
       else a = t * Math.min(1, (1 - t) * 8);
       d[o + 5] = a;
@@ -159,6 +182,10 @@
         dx * (0.2 + rnd() * 0.5) * power - dz * s * power * 0.9, 0.3 + rnd() * 0.9 * power, dz * (0.2 + rnd() * 0.5) * power + dx * s * power * 0.9,
         0.03 + rnd() * 0.05, 0.5 + rnd() * 0.7);
     }
+  };
+  // 抜けた羽（dark: 背中の灰色の羽）
+  FX.feather = function (x, y, z, ax, ay, az, dark) {
+    FX.spawn(dark ? 5 : 4, x, y, z, ax, ay, az, 0.05 + rnd() * 0.035, 26 + rnd() * 12);
   };
   FX.drops = function (x, y, z, n, power) {
     for (let i = 0; i < n; i++) {

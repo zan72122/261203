@@ -72,6 +72,7 @@
   }
   function fishScore(p, f) {
     if (f.water && p.id === 0 && D.shows === 0 && W.t > 8) return 1e9;   // 最初の見せ場の主役は陸で待つ
+    if (A.Molt && A.Molt.active(p)) return 1e9;                // 換羽のあいだは水に入らず、何も食べない
     const tx = f.state === 'fly' ? f.tgt[0] : f.pos[0], tz = f.state === 'fly' ? f.tgt[2] : f.pos[2];
     const onLand = p.mode === 'land' || p.mode === 'prone';
     const px = onLand ? p.x : p.c3[0], pz = onLand ? p.z : p.c3[2];
@@ -239,7 +240,7 @@
       const late = t - D.nextShow;
       let hero = null;
       const order = D.shows === 0 ? [0, 1, 2] : [1, 2, 0].sort(() => rnd() - 0.5);
-      for (const i of order) { const p = W.penguins[i]; if (!p.busy() || late > 7) { hero = p; break; } }
+      for (const i of order) { const p = W.penguins[i]; if (A.Molt && A.Molt.active(p)) continue; if (!p.busy() || late > 7) { hero = p; break; } }
       if (hero) startShow(hero);
     }
     if (W.show && !W.show.hero.lock) { W.show = null; D.nextShow = t + rr(55, 80); }
@@ -320,6 +321,7 @@
   function tapPenguin(p) {
     if (p.lock) { p.pant = 1; if (A.Audio) A.Audio.chirp(p.size); return; }
     if (p.mode === 'prone' && p.inNest) { p.pant = 1; p.gazePt = A.VIEW; p.gazeT = 1.8; if (A.Audio) A.Audio.chirp(p.size); return; }   // 巣にすわっている: こちらを見て鳴く
+    A.Molt.poke(p);        // 換羽の最中なら、古い羽がぱらぱら抜ける
     if (p.mode === 'land') {
       const s = p.plan[0];
       if (s && (s.type === 'eat' || (s.type === 'act' && s.name === 'react'))) return;
@@ -333,6 +335,7 @@
   }
   function petPenguin(p) {
     if (p.lock) return;
+    A.Molt.poke(p);
     if (p.mode === 'land') {
       const s = p.plan[0];
       if (s && s.type === 'act' && s.name === 'pet') return;
@@ -440,6 +443,7 @@
     W.t += dt; time += dt;
     director(dt);
     A.Eco.update(dt, W);
+    A.Molt.update(dt, W);
     for (const p of W.penguins) p.update(dt, W);
     A.Nest.update(dt);
     updateFish(dt);
@@ -451,6 +455,7 @@
     for (let i = 0; i < W.penguins.length; i++) {
       const p = W.penguins[i], v = views[i];
       v.wet = p.wet; v.puff = p.P.puff; v.blink = p.blinkOut || 0; v.groundY = p.groundY;
+      v.molt = p.moltAmt || 0; v.shed = p.moltShed || 0;
     }
     const props = scene.props;
     props.length = 0;

@@ -141,6 +141,7 @@
   };
   PP.idlePlan = function (W) {
     this.lock = false;
+    if (A.Molt && A.Molt.idle(this, W)) return;   // 換羽（molt.js）
     if (A.Eco && A.Eco.idle(this, W)) return;     // 巣作り（eco.js）
     if (this.mode === 'swim') {
       if (W.countWater() > 1 && rnd() < 0.55 || rnd() < 0.25) {
@@ -260,7 +261,7 @@
     }
     if (A.Nest) { // 石の巣は回りこむ（自分が上にいる巣は別）
       tg2[0] = nx; tg2[1] = nz;
-      A.Nest.walkAvoid(tg2, Math.sin(this.yaw), Math.cos(this.yaw), this.inNest);
+      A.Nest.walkAvoid(tg2, Math.sin(this.yaw), Math.cos(this.yaw), this.inNest, this);
       nx = tg2[0]; nz = tg2[1];
     }
     if (allowWater || T.h(nx, nz) > -0.3) { this.x = nx; this.z = nz; }
@@ -1038,6 +1039,7 @@
     this.pant = Math.max(0, this.pant - dt * 0.12);
     P.breath = Math.sin(this.breathT) * (1 + this.pant) + a.breath;
     P.puff = ch.puff; P.squash = ch.squash;
+    P.molt = this.moltAmt || 0; P.shed = this.moltShed || 0;
     P.neckExt = ch.neckExt + a.neckExt;
     P.beakOpen = Math.max(0, ch.beak + a.beak);
     if (this.carry) P.beakOpen = Math.max(P.beakOpen, 0.5);          // 石をくわえている

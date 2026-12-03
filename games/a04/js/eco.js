@@ -27,8 +27,11 @@
     if (Math.abs(d) < 0.75) return out;
     let sg = d > 0 ? 1 : -1;
     if ((ca > 0) !== (ta > 0) && Math.abs(ca) + Math.abs(ta) < Math.PI) sg = -sg;
-    const na = ca + sg * 0.7, R = clamp(cr, 0.5, 0.62);
+    const na = ca + sg * 0.7;
+    let R = clamp(cr, 0.5, 0.62);
     out[0] = n.x + Math.sin(na) * R; out[1] = n.z + Math.cos(na) * R;
+    const b = Eco.bucket;     // バケツに押し返されないよう、そのときは巣の近くを通る
+    if (b && Math.hypot(out[0] - b.x, out[1] - b.z) < 0.4) { R = 0.44; out[0] = n.x + Math.sin(na) * R; out[1] = n.z + Math.cos(na) * R; }
     return out;
   }
   // 1.6秒ほとんど進んでいなければ true（だれかにふさがれている）
@@ -82,9 +85,13 @@
           if (s.ph > 0) { s.ph = 0; this.tg.pitch = 0; this.tg.neckExt = 1; }
         }
         peb.claim = this;
-        if (s.ph === 0) {
-          const dx = peb.pos[0] - this.x, dz = peb.pos[2] - this.z, dd = Math.hypot(dx, dz) || 1, stop = REACH * this.size;
-          s.sx = peb.pos[0] - (dx / dd) * stop; s.sz = peb.pos[2] - (dz / dd) * stop;
+        if (s.ph === 0) { // 来た方から石に近づく。そこに だれか立っていたら（換羽中）、まわりこむ
+          const stop = REACH * this.size, a0 = Math.atan2(this.x - peb.pos[0], this.z - peb.pos[2]);
+          for (let i = 0; i < 9; i++) {
+            const aa = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42;
+            s.sx = peb.pos[0] + Math.sin(aa) * stop; s.sz = peb.pos[2] + Math.cos(aa) * stop;
+            if (!N.blocked(s.sx, s.sz, this, 0.06) && T.dLand(s.sx, s.sz) > 0.07) break;
+          }
         }
       }
     }
@@ -543,6 +550,7 @@
 
   function init(W) {
     Eco.ready = true;
+    Eco.bucket = W.bucket;
     N.nests[0].owner = W.penguins[0]; W.penguins[0].nest = N.nests[0];
     N.nests[1].owner = W.penguins[1]; W.penguins[1].nest = N.nests[1];
     Eco.active = W.penguins[1];
