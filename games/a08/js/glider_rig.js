@@ -148,6 +148,39 @@
       if (ts.side) dir = V.norm(V.add(dir, V.mul(lat, ts.side * (0.1 + 0.3 * f))));
       tgt.push(V.mad(tgt[i], dir, seg));
     }
+    // the tail as a hand: its end winds once around a point (wrap.c) in the plane facing wrap.m — it comes in
+    // over the top and curls down and under, the way a possum's tail closes. The first joints bow out to
+    // take up the slack between the rump and the coil.
+    let stiff = ts.stiff;
+    const wk = ts.wrap ? sat(ts.wrapK || 0) : 0;
+    if (wk > 0.001) {
+      const w = ts.wrap, r = seg / (2 * Math.sin(Math.PI / 5)), k0 = n - 5, L = k0 * seg;
+      const mN = V.norm(w.m);
+      let c = w.c, e1 = V.sub(c, base);
+      e1 = V.sub(e1, V.mul(mN, V.dot(e1, mN)));
+      e1 = V.len(e1) > 1e-3 ? V.norm(e1) : V.tangent([1, 0, 0], mN);
+      let e2 = V.cross(mN, e1);
+      if (V.dot(e2, w.over || [0, 1, 0]) < 0) e2 = V.mul(e2, -1);
+      let g = V.mad(c, e2, r), D = V.dist(g, base);
+      if (D > L * 0.97) { const sh = V.mul(V.sub(base, g), 1 - (L * 0.97) / D); c = V.add(c, sh); g = V.add(g, sh); D = L * 0.97; }
+      const u = V.mul(V.sub(g, base), 1 / Math.max(D, 1e-4)), half = (D - seg) / 2;
+      const hh = Math.sqrt(Math.max(0, seg * seg - half * half));
+      let bow = w.bow || e2;
+      bow = V.sub(bow, V.mul(u, V.dot(bow, u)));
+      bow = V.len(bow) > 1e-3 ? V.norm(bow) : e2;
+      const wp = [base];
+      for (let i = 1; i < k0; i++) {
+        const f = i / k0, along = i === 1 ? half : D - half;
+        wp.push(k0 === 3 ? V.add(V.mad(base, u, along), V.mul(bow, hh)) : V.add(V.mad(base, u, D * f), V.mul(bow, hh * Math.sin(f * Math.PI))));
+      }
+      for (let j = 0; j <= 5; j++) {
+        const th = (j / 5) * Math.PI * 2;
+        wp.push(V.add(V.add(c, V.add(V.mul(e2, r * Math.cos(th)), V.mul(e1, r * Math.sin(th)))), V.mul(mN, (j / 5) * (w.rise === undefined ? 1.0 : w.rise))));
+      }
+      for (let i = 1; i <= n; i++) tgt[i] = V.lerp(tgt[i], wp[i], wk);
+      stiff = lerp(stiff, 0.62, wk);
+      this.coil = { c: V.mad(c, mN, 0.5), m: mN, k: wk };
+    } else this.coil = null;
     if (!this.tailInit) {
       for (let i = 0; i <= n; i++) { this.tail[i].p = tgt[i].slice(); this.tail[i].o = tgt[i].slice(); }
       this.tailInit = true;
@@ -160,9 +193,9 @@
         const t = this.tail[i];
         const vel = V.mul(V.sub(t.p, t.o), 0.9);
         t.o = t.p.slice();
-        const k = sat((ts.stiff + 0.1 * (1 - i / n)) * h * 60);
+        const k = sat((stiff + 0.1 * (1 - i / n)) * h * 60);
         let np = V.add(t.p, vel);
-        np[1] -= 30 * h * h * (1 - ts.stiff);
+        np[1] -= 30 * h * h * (1 - stiff);
         np = V.lerp(np, tgt[i], k);
         t.p = np;
       }
@@ -174,9 +207,12 @@
         }
       if (this.tailCollide) for (let i = 1; i <= n; i++) this.tailCollide(this.tail[i].p, 0.9);
     }
-    const up = Q.rot(pq, [0, 1, 0]);
+    // the "up" of each tail bone is carried along the chain, so even a full coil never twists the skin
+    let up = Q.rot(pq, [0, 1, 0]);
     for (let i = 0; i < n; i++) {
-      const d = V.sub(this.tail[i + 1].p, this.tail[i].p);
+      const d = V.sub(this.tail[i + 1].p, this.tail[i].p), dn = V.norm(d);
+      const u2 = V.sub(up, V.mul(dn, V.dot(up, dn)));
+      if (V.len(u2) > 0.05) up = V.norm(u2);
       this.wp[B.tail0 + i] = this.tail[i].p.slice();
       this.wq[B.tail0 + i] = Q.mul(Q.basis(d, up), m.bones[B.tail0 + i].bindQi);
     }
