@@ -39,22 +39,24 @@
       const dishHint = free && !s.dragged && s.fed === 0 && Sim.idle() > 3.2;
       const flowerHint = free && sc.on && sc.st === 'rest' && !s.scentTouched && s.anoints > 0 && Sim.time - s.anointEnd > 24 && Sim.idle() > 6 && H.mode === 'wander';
       if (dishHint && !(flowerHint && hint.kind === 0)) {     // a child who only watches is shown the two in turn
-        hint.t = 0; hint.kind = 0;
+        hint.t = 0; hint.kind = 0; hint.out = 1;
         hint.from = W.project([W.DISH.pos[0], 0.12, W.DISH.pos[2]]);
         const f = [Math.cos(H.yaw), -Math.sin(H.yaw)];
         hint.to = W.project([M.clamp(H.x + f[0] * 1.0, -1.0, 1.3), 0.05, M.clamp(H.z + f[1] * 1.0, -0.9, 0.9)]);
       } else if (flowerHint) {
-        hint.t = 0; hint.kind = 1;        // "touch the flower": the smell is new again
+        hint.t = 0; hint.kind = 1; hint.out = 1;        // "touch the flower": the smell is new again
         hint.from = hint.to = W.project([sc.pos[0], sc.pos[1] + 0.04, sc.pos[2]]);
       } else return null;
     }
     hint.t += dt; const t = hint.t;
+    hint.out = Sim.calm() ? 1 : Math.max(0, (hint.out === undefined ? 1 : hint.out) - dt * 4);
+    if (hint.out <= 0) { hint.t = -1; hint.out = 1; hint.next = Sim.time + 6; return null; }
     if (hint.kind === 1) {
       if (npointers > 0 || s.scentTouched || !sc.on || sc.st !== 'rest') { hint.t = -1; hint.next = Sim.time + 9; return null; }
       const a = M.smooth(0, 0.3, t) * M.smooth(2.5, 2.1, t), tap = Math.max(0, Math.sin((t - 0.5) * Math.PI * 2 / 0.8)) * (t > 0.5 && t < 2.1 ? 1 : 0);
       const w = hint.w * (1 - 0.10 * tap);
       if (t > 2.6) { hint.t = -1; hint.next = Sim.time + 9; }
-      return { alpha: a * 0.92, x: hint.from[0] + w * 0.18, y: hint.from[1] - w * aspect * 0.82 + (1 - tap) * 0.035, w };
+      return { alpha: a * 0.92 * hint.out, x: hint.from[0] + w * 0.18, y: hint.from[1] - w * aspect * 0.82 + (1 - tap) * 0.035, w };
     }
     if (npointers > 0 || s.dragged) { hint.t = -1; hint.next = Sim.time + 7; return null; }
     const k = M.smooth(0.7, 2.2, t), p = [M.lerp(hint.from[0], hint.to[0], k), M.lerp(hint.from[1], hint.to[1], k) + Math.sin(k * Math.PI) * 0.10];
@@ -63,7 +65,7 @@
     const w = hint.w * (1 - 0.10 * press);
     if (t > 3.2) { hint.t = -1; hint.next = Sim.time + 6.5; }
     // fingertip sits at texture (0.41, 0.09) -> offset so the tip is on p
-    return { alpha: a * 0.92, x: p[0] + w * 0.18, y: p[1] - w * aspect * 0.82, w };
+    return { alpha: a * 0.92 * hint.out, x: p[0] + w * 0.18, y: p[1] - w * aspect * 0.82, w };
   }
   Sim.cam0 = () => true;
 

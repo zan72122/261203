@@ -659,7 +659,7 @@
       const sl = slots[(i * 7) % LEAF_N], sh = M.rand(0.86, 1.06);
       const s0 = LEAF_S * M.rand(0.90, 1.12);
       const L = { kind: i % 3, s: s0, s0, tint: [sh, sh * M.rand(0.94, 1.03), sh * M.rand(0.9, 1.0), 1], st: 'fly', pos: [0, 9, 0], q: M.qIdent(), hp, hq, dl: sl.dl, dq: sl.dq,
-        jit: Math.random(), ph: M.rand(0, 6.283), t: -M.rand(0, 1.3), T: M.rand(2.0, 2.8), b: loose ? bundles[Math.floor(i / 3)] : null, k: i % 3, vel: [0, 0, 0] };
+        jit: Math.random(), ph: M.rand(0, 6.283), t: -M.rand(0, 0.9), T: M.rand(1.8, 2.4), b: loose ? bundles[Math.floor(i / 3)] : null, k: i % 3, vel: [0, 0, 0] };
       let to = hp, tq = hq;
       if (loose) { const r0 = bundleLeaf(L.b, L.k, L.b.pos, M.qAxis([0, 1, 0], L.b.az), 0.5); to = r0.p; tq = r0.q; }
       L.to = to; L.tq = tq; L.from = [to[0] - 2.2 - M.rand(0, 1.0), 2.5 + M.rand(0, 0.9), to[2] - 1.3 + M.rand(-0.4, 0.4)];
@@ -764,7 +764,7 @@
       }
       if (ne.b !== b) { ne.b = b; H.st = 0; }
       H.look = b.pos; H.lookK = 1; H.sniffTo = 0.7; H.pitchTo = -0.03;
-      const arrived = steer(dt, b.pos[0], b.pos[2], 0.68, GRAB_R);
+      const arrived = steer(dt, b.pos[0], b.pos[2], 0.74, GRAB_R);
       if (arrived && Math.abs(H.v) < 0.25) { H.sub = NE.GRAB; H.st = 0; }
       else if (H.st > 11 && b.st === 'rest') tossBundle(b);     // she cannot get at it: the breeze helps out
     } else if (H.sub === NE.GRAB) {       // head down, and a mouthful of leaves
