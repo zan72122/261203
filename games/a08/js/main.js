@@ -217,7 +217,7 @@
       start() { glider.xT = 12.2; },
       tick(t) {
         if (Math.abs(glider.x - 12.2) < 0.6) {
-          const b = scene.blossoms[4], sw = swaySpring.x * W.swayK(20);
+          const b = scene.blossoms[3] || scene.blossoms[scene.blossoms.length - 1], sw = swaySpring.x * W.swayK(20);
           glider.headingT = -0.25;
           glider.lookPoint = V.add(b.c, [0, sw + 0.4, 0]);
           glider.sniff = t < 3.2 ? 1 : 0.3;
@@ -361,7 +361,8 @@
       if (Math.abs(hy - b.c[1]) < b.r + 3 && hx > -24 && hx < 24) {
         endAct(); glider.xT = clamp(hx, -20, 20); D.nextAct = 2.5;
         glider.lookPoint = null;
-      } else if (!(A8.care && A8.care.busy())) startOut();
+      } else if (A8.eco && A8.eco.on && A8.eco.runs === 0) A8.eco.req = 2.5;   // its very first job is always the leaf for the nest
+      else if (!(A8.care && A8.care.busy())) startOut();
     }
     ptr.mode = null;
   }

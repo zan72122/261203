@@ -432,14 +432,14 @@
     const h = hin + Math.PI * tu, fwd = fwdOf(h), lat = latOf(h);
     const breath = Math.sin(t * lerp(13.5, 4.2, rest)) * lerp(0.012, 0.03, rest);
     const sq = this.squash.x;
-    const pel = N.at(0, ns.v - rest * 0.5 - sq * 0.6, ns.dp);
+    const pel = N.at(0, ns.v + rest * 0.35 - sq * 0.6, ns.dp);
     this.rootP = pel; this.rootQ = Q.euler(h, lerp(0.2, 0.06, tu) - rest * 0.1, 0);
     P.rootP = pel; P.rootQ = this.rootQ;
     P.spine[0] = Q.euler(ball * 0.5, -0.1 - ball * 0.55 + breath, 0); P.spine[1] = Q.euler(ball * 0.5, -0.14 - ball * 0.55 - breath - rest * 0.12, 0);
     const chestQ = Q.mul(Q.mul(this.rootQ, P.spine[0]), P.spine[1]);
     const gz = this.gaze(dt, chestQ, rig.wp[rig.B.head], 0.08, 0.12, 1.3);
     // chin down on the leaves, face turned a little to one side
-    P.spine[2] = Q.nlerp(gz.neck, Q.euler(0.22, -0.3, 0.1), rest); P.spine[3] = Q.nlerp(gz.head, Q.euler(0.3, -0.42, 0.3), rest);
+    P.spine[2] = Q.nlerp(gz.neck, Q.euler(0.12, 0.16, 0.14), rest); P.spine[3] = Q.nlerp(gz.head, Q.euler(0.16, 0.2 + breath, 0.3), rest);
     rig.solveSpine();
     const cq = rig.wq[rig.B.chest], pq = rig.wq[rig.B.pelvis];
     const paws = ns.paws * tu, push = (1 - tu) * smooth(1.5, -2.5, ns.dp);

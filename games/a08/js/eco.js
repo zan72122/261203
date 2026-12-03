@@ -210,7 +210,7 @@
 
     if (st === 'idle') {
       this.since += dt;
-      this.focus = null; this.tailMode = null;
+      this.focus = null; this.tailMode = null; home.pressT = 0;
       const eating = care && care.eat;
       const forced = this.runs === 0 && this.clock > 20;
       const gap = this.runs === 0 ? 1.3 : home.bed.length < N.full ? 6 : 15;
@@ -233,6 +233,7 @@
     }
 
     if (care) care.idle = 0;
+    home.pressT = glider.mode === 'nest' && glider.nest.turn > 0.5 ? 1 : 0;
     const F = this.frame();
     const hollowView = { p: V.add(N.c, [2.2, -2.6, 0]), zoom: 1.32 };
     // the whole animal, its tail and the dangling leaf in one picture
@@ -365,8 +366,8 @@
       const dur = this.snugDur, wake = t > dur - 0.75;
       glider.nest.turn = 1;
       glider.nest.rest = damp(glider.nest.rest, wake ? 0 : 1, wake ? 5 : 2.6, dt);
-      glider.nest.paws = damp(glider.nest.paws, wake ? 1 : 0.35, 4, dt);
-      glider.nest.dp = damp(glider.nest.dp, wake ? 11.2 : 11.9, 3, dt);
+      glider.nest.paws = damp(glider.nest.paws, wake ? 1 : 0.7, 4, dt);
+      glider.nest.dp = damp(glider.nest.dp, wake ? 11.2 : 13.0, 3, dt);
       glider.sleepT = !wake && t > 1.0 ? 1 : 0;
       glider.happyT = 1; glider.earFoldT = wake ? 0 : 0.65;
       glider.lookPoint = wake ? W.camPos : null;

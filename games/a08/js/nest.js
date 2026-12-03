@@ -197,6 +197,7 @@ void main(){
       return { p: N.at(s[0][0], s[0][1], s[0][2]), q: Q.basis(d, V.add(V.mul(N.n, 0.8), V.mul(UP, 0.6))), curve: s[2], len: s[3] };
     };
     this.time = 0;
+    this.press = 0; this.pressT = 0;
   }
 
   // the lowest leaf still on the spray (and fully grown), nearest first
@@ -223,6 +224,7 @@ void main(){
   };
   Home.prototype.update = function (dt) {
     this.time += dt;
+    this.press = damp(this.press, this.pressT, 5, dt);
     for (const l of this.spray) {
       if (l.away > 0) l.away -= dt; else l.grow = Math.min(1, l.grow + dt / 2.2);
     }
@@ -268,7 +270,9 @@ void main(){
       const g = l.grow * l.grow * (3 - 2 * l.grow);
       put(V.add(l.home, [0, -l.pull, 0]), l.q0, l.len * g, l.phase, l.curve, 1.7, l.pull > 0.01 ? 0.2 : 1, l.pick ? 0.62 : 0.35);
     }
-    for (const l of this.bed) put(l.p, l.q, l.len, l.phase, l.curve, 1.7, 0.22, 0.45);
+    // the bed gives a little under the animal lying on it
+    const pr = this.press * 1.0;
+    for (const l of this.bed) put(pr > 0.001 && l.t >= 0.45 ? [l.p[0], l.p[1] - pr, l.p[2]] : l.p, l.q, l.len, l.phase, l.curve, 1.7, 0.22, 0.45);
     const c = this.carried;
     if (c) put(c.p, c.q, c.len, c.phase, c.curve, 1.7, c.flut, 0.7);
     if (n) {
