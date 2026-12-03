@@ -55,6 +55,7 @@
     'uniform vec4 uFur;',   // x:長さ倍率 y:太さ倍率 z:曲がり w:ひげの振れ
     'uniform vec4 uTouch;', // xyz:指の位置 w:半径
     'uniform vec4 uFur2;',  // x:ぬれ/砂(未使用) y:スペキュラ z:根もとの暗さ w:明るさ
+    'uniform vec4 uMolt;',  // x:冬毛への進み(0夏〜1冬)
     'varying vec4 vCol;',
     'void main(){',
     '  vec4 r0,r1,r2; skinRows(aBi,aBw,r0,r1,r2);',
@@ -78,8 +79,11 @@
     '  pos+=S*aVert.y*w;',
     // 色：根もと(下毛)→中ほど→先(差し毛)
     '  vec3 tipc=pow(aTip.rgb,vec3(2.2)); vec3 rootc=pow(aRootC.rgb,vec3(2.2));',
+    // 冬毛：毛ごとの順番(aTip.a)が来たら白くなる。量(aRootC.a)が小さい毛は色が残る
+    '  float mo=smoothstep(aTip.a-0.05,aTip.a+0.05,uMolt.x*1.1-0.05)*aRootC.a;',
+    '  tipc=mix(tipc,vec3(0.89,0.885,0.865)*(0.93+0.07*aNrm.w),mo); rootc=mix(rootc,vec3(0.5,0.51,0.56),mo);',
     '  vec3 base=mix(rootc,tipc,smoothstep(0.02,0.5,t));',
-    '  base=mix(base,base*vec3(0.34,0.27,0.24),aPar.z*smoothstep(0.6,0.98,t));',
+    '  base=mix(base,base*vec3(0.34,0.27,0.24),aPar.z*(1.0-mo)*smoothstep(0.6,0.98,t));',
     '  base=mix(base,max(base,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
     '  float ao=mix(mix(uFur2.z,1.0,clamp(cf*0.6+aPar.w*0.34,0.0,1.0)),1.0,smoothstep(0.0,0.75,t));',
     '  float TL=dot(T,uSunDir); float kd=sqrt(max(0.0,1.0-TL*TL));',
@@ -100,15 +104,16 @@
 
   // ---------- 地肌（毛の奥） ----------
   var SKIN_VS = H.GLSL_COMMON + H.GLSL_SKIN + [
-    'attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol; attribute vec4 aBi; attribute vec4 aBw; attribute float aLen;',
-    'uniform float uInflate;',
+    'attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol; attribute vec4 aBi; attribute vec4 aBw; attribute float aLen; attribute vec2 aWin;',
+    'uniform float uInflate; uniform vec4 uMolt;',
     'varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vR;',
     'void main(){',
     '  vec4 r0,r1,r2; skinRows(aBi,aBw,r0,r1,r2); vR=aPos;',
     '  vec3 P=vec3(dot(r0,vec4(aPos,1.0)),dot(r1,vec4(aPos,1.0)),dot(r2,vec4(aPos,1.0)));',
     '  vec3 N=normalize(vec3(dot(r0.xyz,aNrm),dot(r1.xyz,aNrm),dot(r2.xyz,aNrm)));',
     '  P+=N*(cheekLump(aPos,aBi,aBw)+uInflate*aLen);',
-    '  float cf=cheekF(aBi,aBw); vC=pow(aCol.rgb,vec3(2.2))*(1.0+cf*0.5); vC=mix(vC,max(vC,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
+    '  float mo=smoothstep(aWin.x-0.07,aWin.x+0.07,uMolt.x*1.1-0.05)*aWin.y;',
+    '  float cf=cheekF(aBi,aBw); vC=mix(pow(aCol.rgb,vec3(2.2)),vec3(0.9,0.89,0.87),mo)*(1.0+cf*0.5); vC=mix(vC,max(vC,vec3(0.56,0.5,0.42)),clamp(cf*0.8,0.0,1.0));',
     '  vN=N; vW=P;',
     '  gl_Position=uVP*vec4(P,1.0);',
     '}'
@@ -165,7 +170,7 @@
     '    float nl=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0);',
     // まぶた：まわりの毛になじむ細かい毛すじ。合わせ目は暗い線
     '    float st=sin(hx*46.0+sin(y*9.0)*2.0)*0.5+0.5; float st2=sin(hx*113.0+y*17.0)*0.5+0.5;',
-    '    vec3 lc=uLidCol*(0.8+0.14*st+0.09*st2);',
+    '    vec3 lc=uLidCol*(0.86+0.08*st+0.07*st2);',
     '    c=lc*(hemi(N)*0.8+uSunCol*nl*0.75)*mix(0.12,1.0,smoothstep(0.0,-0.13,e));',
     '  }',
     '  gl_FragColor=vec4(tone(c),cocOf(1.0/gl_FragCoord.w));',
@@ -235,6 +240,8 @@
     this.bw = []; for (var i = 0; i < B.COUNT; i++) this.bw.push({ p: [0, 0, 0], q: [0, 0, 0, 1], m: M.create() });
     this.touch = [0, -100, 0, 1];
     this.furScale = 1;
+    this.molt = 0;        // 冬毛への進み（0:夏毛 〜 1:冬毛）
+    this.puff = 0;        // 毛をふくらませる（ぶるぶるの瞬間）
 
     // --- 毛 ---
     this.furProg = G.program(FUR_VS, FUR_FS, ['aVert', 'aRoot', 'aNrm', 'aDir', 'aPar', 'aTip', 'aRootC', 'aBi', 'aBw']);
@@ -271,20 +278,21 @@
       wi8[o + 12] = nn[0] * 127; wi8[o + 13] = nn[1] * 127; wi8[o + 14] = nn[2] * 127; wi8[o + 15] = (wk.r * 2 - 1) * 127;
       wi8[o + 16] = wk.dir[0] * 127; wi8[o + 17] = wk.dir[1] * 127; wi8[o + 18] = wk.dir[2] * 127; wi8[o + 19] = wk.side * 100;
       wu[o + 20] = H.clamp(wk.len / 4.0, 0, 1) * 255; wu[o + 21] = 0.13 * 255; wu[o + 22] = 0; wu[o + 23] = 255;
-      wu[o + 24] = 250; wu[o + 25] = 246; wu[o + 26] = 240; wu[o + 27] = 255; wu[o + 28] = 236; wu[o + 29] = 228; wu[o + 30] = 220; wu[o + 31] = 255;
+      wu[o + 24] = 250; wu[o + 25] = 246; wu[o + 26] = 240; wu[o + 27] = 255; wu[o + 28] = 236; wu[o + 29] = 228; wu[o + 30] = 220; wu[o + 31] = 0;
       wu[o + 32] = B.nose; wu[o + 33] = B.head; wu[o + 36] = 200; wu[o + 37] = 55;
     }
     this.whiskVao = furVao(G.buffer(new Float32Array(wstrip)), G.buffer(wbuf)); this.whiskN = wn;
 
     // --- 地肌 ---
     var m = body.mesh;
-    this.skinProg = G.program(SKIN_VS, SKIN_FS, ['aPos', 'aNrm', 'aCol', 'aBi', 'aBw', 'aLen']);
-    this.skinDepthProg = G.program(SKIN_VS, DEPTH_FS, ['aPos', 'aNrm', 'aCol', 'aBi', 'aBw', 'aLen']);
+    this.skinProg = G.program(SKIN_VS, SKIN_FS, ['aPos', 'aNrm', 'aCol', 'aBi', 'aBw', 'aLen', 'aWin']);
+    this.skinDepthProg = G.program(SKIN_VS, DEPTH_FS, ['aPos', 'aNrm', 'aCol', 'aBi', 'aBw', 'aLen', 'aWin']);
     this.skinVao = G.vao([
       { loc: 0, buf: G.buffer(m.pos), size: 3 }, { loc: 1, buf: G.buffer(m.nrm), size: 3 },
       { loc: 2, buf: G.buffer(m.col), size: 4, type: gl.UNSIGNED_BYTE, norm: true },
       { loc: 3, buf: G.buffer(m.bi), size: 4, type: gl.UNSIGNED_BYTE }, { loc: 4, buf: G.buffer(m.bw), size: 4, type: gl.UNSIGNED_BYTE, norm: true },
-      { loc: 5, buf: G.buffer(m.flen), size: 1 }
+      { loc: 5, buf: G.buffer(m.flen), size: 1 },
+      { loc: 6, buf: G.buffer(m.win), size: 2, type: gl.UNSIGNED_BYTE, norm: true }
     ], G.buffer(m.idx, gl.ELEMENT_ARRAY_BUFFER));
     this.skinCount = m.idx.length;
 
@@ -422,7 +430,8 @@
     if (!depthOnly) {
       // 目
       prog = this.eyeProg; setCommon(gl, prog, env);
-      gl.uniform3fv(prog.u.uLidCol, [0.56, 0.3, 0.1]);
+      var lw = H.smooth(0.6, 0.9, this.molt);   // 目のまわりは生え変わりがおそい
+      gl.uniform3fv(prog.u.uLidCol, [H.lerp(0.2, 0.8, lw), H.lerp(0.15, 0.78, lw), H.lerp(0.115, 0.74, lw)]);
       gl.uniform3fv(prog.u.uWinDir, env.winDir);
       gl.bindVertexArray(this.sphere.vao);
       [1, -1].forEach(function (s) {
@@ -486,6 +495,7 @@
     gl.uniform4fv(prog.u.uBones, this.palette);
     gl.uniform4f(prog.u.uCheek, P.cheekL, P.cheekR, 0, 0);
     gl.uniform1f(prog.u.uInflate, 0.0);
+    gl.uniform4f(prog.u.uMolt, this.molt, 0, 0, 0);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.bindVertexArray(this.skinVao); gl.drawElements(gl.TRIANGLES, this.skinCount, gl.UNSIGNED_INT, 0);
     this.drawParts(env, false);
@@ -496,7 +506,10 @@
     gl.uniform4f(prog.u.uCheek, P.cheekL, P.cheekR, 0, 0);
     gl.uniform4fv(prog.u.uTouch, this.touch);
     var frac = quality || 1;
-    gl.uniform4f(prog.u.uFur, this.furScale, 1.0 / Math.sqrt(frac), 1.0, 0.0);
+    // 冬毛は密でふかふか：少し長く、寝ぐせを弱くして立たせる
+    var fluff = this.molt * 0.12 + this.puff;
+    gl.uniform4f(prog.u.uMolt, this.molt, 0, 0, 0);
+    gl.uniform4f(prog.u.uFur, this.furScale * (1 + fluff), 1.0 / Math.sqrt(frac), 1.0 - 0.25 * this.molt - Math.min(0.5, this.puff * 1.6), 0.0);
     gl.uniform4f(prog.u.uFur2, 0, 0.16, 0.3, 1.0);
     gl.bindVertexArray(this.furVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.stripN, Math.floor(this.strandCount * frac));
