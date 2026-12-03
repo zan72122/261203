@@ -148,6 +148,30 @@
         const m = Mesh.merge(parts); return Mesh.build(m.verts, m.idx);
       });
     }
+    // ---- dry leaves (three sorts): blade along x, centred, lying in the xz plane; the stalk is the -x end ----
+    {
+      const KINDS = [
+        { a: [0.80, 0.43, 0.13], b: [0.55, 0.23, 0.08], w: 0.30, lobes: 0 },    // russet
+        { a: [0.88, 0.64, 0.20], b: [0.68, 0.40, 0.10], w: 0.27, lobes: 4 },    // ochre, wavy-edged
+        { a: [0.63, 0.37, 0.17], b: [0.42, 0.22, 0.10], w: 0.33, lobes: 0 }];   // brown
+      B.leaf = KINDS.map((K, ki) => {
+        const parts = [];
+        parts.push(Mesh.grid(8, 12, (u, v) => {
+          const sx = (u - 0.5) * 2;
+          let w = K.w * Math.pow(Math.sin(PI * Math.pow(0.03 + 0.97 * v, 0.80)), 0.75);
+          if (K.lobes) w *= 0.80 + 0.20 * Math.cos(v * PI * 2 * K.lobes);
+          const y = 0.17 * sx * sx * (w / K.w) + 0.06 * Math.sin(v * 4.2 + ki) * (0.4 + v) - 0.07 * v * v;   // cupped, wavy, the tip curling
+          const vein = 1 - 0.24 * Math.exp(-sx * sx * 70) - 0.10 * Math.pow(Math.abs(Math.sin((v * 6 - Math.abs(sx) * 1.6) * PI)), 10);
+          const col = M.mix3(K.a, K.b, M.clamp(Math.abs(sx) * 0.75 + 0.25 * Math.sin(v * 9 + ki * 2), 0, 1));
+          return { p: [-0.42 + 0.92 * v, y + 0.012, sx * w], c: [col[0] * vein, col[1] * vein, col[2] * vein, 0.05] };
+        }));
+        parts.push(Mesh.grid(5, 3, (u, v) => {
+          const a = u * PI * 2, r = 0.011;
+          return { p: [-0.56 + v * 0.16, 0.014 + Math.cos(a) * r, Math.sin(a) * r], n: [0, Math.cos(a), Math.sin(a)], c: [K.b[0] * 0.8, K.b[1] * 0.8, K.b[2] * 0.8, 0.05] };
+        }, { wrapU: true }));
+        const m = Mesh.merge(parts); return Mesh.build(m.verts, m.idx);
+      });
+    }
     // dust motes
     W.motes = [];
     for (let i = 0; i < 70; i++) W.motes.push({ p: [M.rand(-2.6, 2.6), M.rand(0.05, 1.5), M.rand(-2.2, 1.6)], v: [M.rand(-0.02, 0.02), M.rand(-0.012, 0.012), M.rand(-0.02, 0.02)], s: M.rand(0.006, 0.016), ph: M.rand(0, 6.28) });
@@ -174,6 +198,10 @@
     if (st.flower) {
       const f = st.flower, k = (f.scale || 1) * W.FLOWER_S;
       Hog.drawMesh(B.flower[f.kind % B.flower.length], mat4TRS(f.pos, f.q, [k, k, k]), [1, 1, 1, 1], [0.10, 0.55, 0.50, 0], { uTwo: 1 });
+      G.set('uTwo', 0);
+    }
+    if (st.leaves && st.leaves.length) {
+      for (const l of st.leaves) Hog.drawMesh(B.leaf[l.kind % B.leaf.length], mat4TRS(l.pos, l.q, [l.s, l.s, l.s]), l.tint, [0.07, 0.55, 0.40, 0], { uTwo: 1 });
       G.set('uTwo', 0);
     }
   }

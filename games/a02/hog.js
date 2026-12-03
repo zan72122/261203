@@ -7,7 +7,7 @@
 
   // body proportions (1 unit ~ 16cm): half-length, half-height, half-width, ball radius
   const DIM = (Hog.DIM = [0.50, 0.30, 0.35, 0.365]);
-  const LH = 0.47;             // head length
+  const LH = (Hog.LH = 0.47); // head length
   const SPINE_LEN = 0.118, SPINE_W = 0.0086;
   Hog.SPINE_LEN = SPINE_LEN;
   const HIPS = (Hog.HIPS = [[0.22, -0.15, 0.15], [0.22, -0.15, -0.15], [-0.25, -0.14, 0.19], [-0.25, -0.14, -0.19]]);

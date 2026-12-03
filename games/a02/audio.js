@@ -59,6 +59,12 @@
   Au.pop = () => { const f = 1300 + Math.random() * 1500; tone({ f, f2: f * 0.6, dur: 0.035, g: 0.020 }); };
   Au.breeze = () => { noise({ type: 'lowpass', f: 280, f2: 950, q: 0.5, dur: 2.8, g: 0.075, a: 1.2 }); tone({ f: 1250, f2: 1900, dur: 0.5, g: 0.012, a: 0.2, at: 0.9 }); };
   Au.pof = (k) => { noise({ type: 'lowpass', f: 700, f2: 240, dur: 0.09, g: 0.10 * (k || 1) }); };
+  // dry leaves: a papery crackle
+  Au.rustle = (k) => {
+    k = k || 1;
+    for (let i = 0; i < 5; i++) noise({ f: 2600 + Math.random() * 3800, q: 1.6, dur: 0.03 + Math.random() * 0.04, g: 0.065 * k, at: i * 0.035 + Math.random() * 0.03 });
+    noise({ type: 'highpass', f: 3600, dur: 0.16, g: 0.018 * k, a: 0.04 });
+  };
   Au.purr = (on) => { if (!ctx || on === purrLevel) return; purrLevel = on; purrGain.gain.setTargetAtTime(on ? 0.11 : 0, ctx.currentTime, 0.25); };
   function birds() {
     if (ctx && ctx.state === 'running') {

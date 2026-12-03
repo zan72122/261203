@@ -36,12 +36,14 @@
     const sc = Sim.scent;
     if (hint.t < 0) {
       const free = Sim.time > hint.next && H.curl < 0.1 && npointers === 0 && Sim.cam0() && Sim.calm();
-      if (free && !s.dragged && s.fed === 0 && Sim.idle() > 3.2) {
+      const dishHint = free && !s.dragged && s.fed === 0 && Sim.idle() > 3.2;
+      const flowerHint = free && sc.on && sc.st === 'rest' && !s.scentTouched && s.anoints > 0 && Sim.time - s.anointEnd > 24 && Sim.idle() > 6 && H.mode === 'wander';
+      if (dishHint && !(flowerHint && hint.kind === 0)) {     // a child who only watches is shown the two in turn
         hint.t = 0; hint.kind = 0;
         hint.from = W.project([W.DISH.pos[0], 0.12, W.DISH.pos[2]]);
         const f = [Math.cos(H.yaw), -Math.sin(H.yaw)];
         hint.to = W.project([M.clamp(H.x + f[0] * 1.0, -1.0, 1.3), 0.05, M.clamp(H.z + f[1] * 1.0, -0.9, 0.9)]);
-      } else if (free && sc.on && sc.st === 'rest' && !s.scentTouched && s.anoints > 0 && Sim.time - s.anointEnd > 24 && Sim.idle() > 6 && H.mode === 'wander') {
+      } else if (flowerHint) {
         hint.t = 0; hint.kind = 1;        // "touch the flower": the smell is new again
         hint.from = hint.to = W.project([sc.pos[0], sc.pos[1] + 0.04, sc.pos[2]]);
       } else return null;
@@ -114,7 +116,8 @@
   }
   A.dbg = {
     manual: /[?&]dbg/.test(location.search),
-    run(sec, step) { step = step || 1 / 30; for (let t = 0; t < sec - 1e-6; t += step) { Sim.update(step); W.updateMotes(step, Sim.time); } frame(1e-4); return Sim.H.mode; },
+    run(sec, step) { step = step || 1 / 30; for (let t = 0; t < sec - 1e-6; t += step) { Sim.update(step); W.updateMotes(step, Sim.time); updateHint(step, null, canvas.width / canvas.height); } frame(1e-4); return Sim.H.mode; },
+    hintKind: () => (hint.t >= 0 ? hint.kind : -1),
     frame,
   };
   requestAnimationFrame(loop);
