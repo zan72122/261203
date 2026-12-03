@@ -399,6 +399,10 @@ void main(){
   gl_FragColor = vec4(c*uFade, 1.0);
 }`;
 
+  // shared with the nest module (same bark, same leaves)
+  Object.assign(S, { barkVS, barkFS, leafVS, leafFS });
+  A8.meshKit = { tube, lathe, box };
+
   // ---------------- canvas-painted foliage spray (self-made texture) ----------------
   function paintSpray() {
     const cv = document.createElement('canvas');
@@ -522,8 +526,8 @@ void main(){
       const u0 = [-27, c.p[1] + c.r * 0.8, c.p[2] + 1.0];
       twig([u0, [-30, u0[1] + 5, u0[2] + 2.5], [-35, u0[1] + 9.5, u0[2] + 3.5], [-41, u0[1] + 12, u0[2] + 4.5]], 0.6, true, 5, 10.5);
       // sprays hanging in from the limb above (out of frame)
-      twig([[-13, 40, 9], [-12.5, 31, 10], [-13.5, 25, 11], [-12.5, 21, 11.5]], 0.5, false, 7, 10.5);
-      twig([[-19.5, 42, 3], [-19, 33, 4.5], [-20, 26.5, 5]], 0.45, false, 5, 11);
+      twig([[-33, 40, 9], [-32.5, 31, 10], [-33.5, 25, 11], [-32.5, 21, 11.5]], 0.5, false, 7, 10.5);
+      twig([[-24.5, 44, 3], [-24, 35, 4.5], [-25, 28.5, 5]], 0.45, false, 5, 11);
       twig([[-4, 44, -6], [-3.5, 36, -5.5], [-4.5, 30, -5]], 0.4, false, 4, 10);
     }
     this.limb = mkTube([limbPts], 20, 2);
