@@ -132,6 +132,7 @@
   var petBuf = new Float32Array(16), petDirBuf = new Float32Array(12);
 
   R.drawPig = function (pig) {
+    if (pig.hidden) return;
     var g = pig.gpu, P = R.prog, prog, sp = g.spec;
     if (R.pass === 'shadow') {
       prog = P.depthPig; R.use(prog); R.setEnv(prog); setPose(prog, pig);
@@ -192,6 +193,14 @@
     R.attr('aColB', g.fur.c, 4, gl.UNSIGNED_BYTE, true, 8, 4, 1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, R.strand.idx);
     G.inst.drawElementsInstancedANGLE(gl.TRIANGLES, R.strand.count, gl.UNSIGNED_SHORT, 0, Math.max(32, Math.floor(g.fur.n * lod)));
+    // a few stalks of hay still riding on its head and back
+    var hat = R.hat, hn = hat ? Math.round(hat.n * U.clamp(pig.hayHat || 0, 0, 1)) : 0;
+    if (hn > 0) {
+      gl.uniform4f(prog.u.uFur, 0.34, 0.5, 1, 1);
+      R.attr('aRoot', hat.f, 3, F, false, st, 0, 1); R.attr('aNrm', hat.f, 3, F, false, st, 12, 1); R.attr('aDir', hat.f, 3, F, false, st, 24, 1); R.attr('aPrm', hat.f, 4, F, false, st, 36, 1);
+      R.attr('aColA', hat.c, 4, gl.UNSIGNED_BYTE, true, 8, 0, 1); R.attr('aColB', hat.c, 4, gl.UNSIGNED_BYTE, true, 8, 4, 1);
+      G.inst.drawElementsInstancedANGLE(gl.TRIANGLES, R.strand.count, gl.UNSIGNED_SHORT, 0, hn);
+    }
   };
 
   // ---------- frame ----------
